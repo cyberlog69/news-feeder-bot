@@ -399,6 +399,7 @@ npm test
 - **SSRF Prevention**: Internal IP blocking (`127.0.0.1`, `169.254.169.254`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, IPv6 loopback/ULA/link-local) including DNS-resolution checks at fetch time.
 - **Sanitized Input**: Control character stripping and HTML escaping across all senders
 - **Outbound webhooks** are authenticated with an HMAC-SHA256 `X-NewsBot-Signature` over the raw body; the shared secret is never transmitted.
+- **Security policy:** see [`SECURITY.md`](SECURITY.md) for supported versions, private vulnerability reporting, deployment hardening, and known limitations.
 
 ---
 
