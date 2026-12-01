@@ -82,11 +82,18 @@ class WebhookSender {
       headers['X-NewsBot-Signature'] = signPayload(payload, this.secret);
     }
 
-    const res = await fetchWithTimeout(this.webhookUrl, {
+    const options = {
       method: 'POST',
       headers,
-      body
-    }, 10000);
+      body,
+      signal: AbortSignal.timeout(10000)
+    };
+
+    // In production, re-validate every redirect hop to prevent SSRF through a
+    // compromised webhook endpoint.
+    const res = process.env.NODE_ENV === 'production'
+      ? await require('./fetcher').fetchWithSafeRedirects(this.webhookUrl, options, 5)
+      : await fetchWithTimeout(this.webhookUrl, options, 10000);
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '');

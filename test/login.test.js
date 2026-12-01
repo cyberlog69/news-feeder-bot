@@ -64,6 +64,7 @@ test('Dashboard login - protects the console and read-only APIs, accepts a signe
 
     res = await fetch(`${base}/api/articles`, { headers: { cookie } });
     assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
 
     res = await fetch(`${base}/api/audit-log`, { headers: { cookie } });
     assert.equal(res.status, 200);

@@ -4,6 +4,21 @@
 const { isTokenValid } = require('../auth');
 const { isDemoMode } = require('../../db');
 
+const SORT_FIELDS = new Set(['risk_desc', 'risk_asc', 'date_desc', 'date_asc', 'ip_asc', 'country_asc']);
+
+/** Strictly validate query filters before they reach SQL/report filenames. */
+function parseFilters(query = {}) {
+  const rawMonth = String(query.month || '').trim();
+  const rawCountry = String(query.country || '').trim().toUpperCase();
+  const rawSort = String(query.sort || 'risk_desc').trim();
+
+  return {
+    month: /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : null,
+    countryCode: /^[A-Z]{2,3}$/.test(rawCountry) ? rawCountry : null,
+    sortBy: SORT_FIELDS.has(rawSort) ? rawSort : 'risk_desc'
+  };
+}
+
 /**
  * @param {object} ctx - { req, res, url, query, secureHeaders }
  * @returns {Promise<boolean>} true when a route was handled
@@ -13,11 +28,9 @@ async function handleExposedIpRoutes({ req, res, url, query, secureHeaders }) {
     if (url === '/api/exposed-ips' && req.method === 'GET') {
       try {
         const { getExposedIps, getExposedIpStats } = require('../../db');
-        const countryCode = (query.country || '').toUpperCase().trim() || null;
-        const month       = (query.month || '').trim() || null;
-        const sortBy      = (query.sort || 'risk_desc').trim();
-        const limit       = Math.min(Math.max(parseInt(query.limit, 10) || 500, 1), 1000);
-        const ips         = getExposedIps(limit, { countryCode, month, sortBy });
+        const { countryCode, month, sortBy } = parseFilters(query);
+        const limit = Math.min(Math.max(parseInt(query.limit, 10) || 500, 1), 1000);
+        const ips   = getExposedIps(limit, { countryCode, month, sortBy });
         const stats       = getExposedIpStats(month);
         res.writeHead(200, { 'Content-Type': 'application/json', ...secureHeaders() });
         res.end(JSON.stringify({ count: ips.length, ips, stats }));
@@ -33,12 +46,10 @@ async function handleExposedIpRoutes({ req, res, url, query, secureHeaders }) {
       try {
         const { getExposedIps, getExposedIpStats } = require('../../db');
         const { generatePrintableHtml } = require('../../exposed-ip-report');
-        const countryCode = (query.country || '').toUpperCase().trim() || null;
-        const month       = (query.month || '').trim() || null;
-        const sortBy      = (query.sort || 'risk_desc').trim();
-        const ips         = getExposedIps(1000, { countryCode, month, sortBy });
-        const stats       = getExposedIpStats(month);
-        const html        = generatePrintableHtml(ips, stats, { month, countryCode, sortBy });
+        const { countryCode, month, sortBy } = parseFilters(query);
+        const ips   = getExposedIps(1000, { countryCode, month, sortBy });
+        const stats = getExposedIpStats(month);
+        const html  = generatePrintableHtml(ips, stats, { month, countryCode, sortBy });
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store',
@@ -59,13 +70,11 @@ async function handleExposedIpRoutes({ req, res, url, query, secureHeaders }) {
       try {
         const { getExposedIps, getExposedIpStats } = require('../../db');
         const { generateWordDoc } = require('../../exposed-ip-report');
-        const countryCode = (query.country || '').toUpperCase().trim() || null;
-        const month       = (query.month || '').trim() || null;
-        const sortBy      = (query.sort || 'risk_desc').trim();
-        const ips         = getExposedIps(1000, { countryCode, month, sortBy });
-        const stats       = getExposedIpStats(month);
-        const doc         = generateWordDoc(ips, stats, { month, countryCode, sortBy });
-        const filename    = `Exposed-IPs-Report-${month || 'All'}-${countryCode || 'Global'}.doc`;
+        const { countryCode, month, sortBy } = parseFilters(query);
+        const ips      = getExposedIps(1000, { countryCode, month, sortBy });
+        const stats    = getExposedIpStats(month);
+        const doc      = generateWordDoc(ips, stats, { month, countryCode, sortBy });
+        const filename = `Exposed-IPs-Report-${month || 'All'}-${countryCode || 'Global'}.doc`;
         res.writeHead(200, {
           'Content-Type': 'application/msword; charset=utf-8',
           'Content-Disposition': `attachment; filename="${filename}"`,

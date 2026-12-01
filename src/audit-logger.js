@@ -27,18 +27,21 @@ function formatCefEvent(event) {
   const severityMap = { low: 1, medium: 5, high: 8, critical: 10 };
   const sevNum = severityMap[String(event.severity || 'low').toLowerCase()] || 3;
 
-  const type = event.type || 'SECURITY_ALERT';
+  const type = String(event.type || 'SECURITY_ALERT').replace(/[\r\n|]/g, '').slice(0, 80);
   const name = String(event.name || 'Security Event')
+    .slice(0, 200)
     .replace(/[\r\n]/g, ' ')
     .replace(/\\/g, '\\\\')
     .replace(/\|/g, '\\|');
   const details = String(event.details || '')
+    .slice(0, 1000)
     .replace(/[\r\n]/g, ' ')
     .replace(/\\/g, '\\\\')
     .replace(/=/g, '\\=');
-  const actor = event.actor || 'system';
+  const actor = String(event.actor || 'system').replace(/[\r\n|]/g, '').slice(0, 100);
+  const ip = String(event.ip || '127.0.0.1').replace(/[\r\n|]/g, '').slice(0, 100);
 
-  return `CEF:0|NewsFeederBot|SOCEngine|${APP_VERSION}|${type}|${name}|${sevNum}|src=${event.ip || '127.0.0.1'} suser=${actor} msg=${details} rt=${Date.now()}`;
+  return `CEF:0|NewsFeederBot|SOCEngine|${APP_VERSION}|${type}|${name}|${sevNum}|src=${ip} suser=${actor} msg=${details} rt=${Date.now()}`;
 }
 
 /**

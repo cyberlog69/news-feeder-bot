@@ -121,6 +121,12 @@ function createRateLimiter(options = {}) {
       let record = ipMap.get(ip);
 
       if (!record || now - record.startTime > windowMs) {
+        // Bound the map so spoofed X-Forwarded-For values behind a trusted
+        // proxy cannot grow memory without limit.
+        if (ipMap.size >= 10000 && !ipMap.has(ip)) {
+          const oldest = ipMap.keys().next().value;
+          if (oldest !== undefined) ipMap.delete(oldest);
+        }
         record = { count: 1, startTime: now };
         ipMap.set(ip, record);
         return { allowed: true, remaining: maxRequests - 1, resetMs: windowMs };

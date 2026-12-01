@@ -114,6 +114,7 @@ function pruneOldRecords(retentionDays = 90) {
     prune('article_vectors', 'created_at');
     prune('cisa_kev_cache', 'updated_at');       // old KEV entries can be safely re-synced
     prune('ransomware_victims', 'created_at');   // old victim disclosures expire naturally
+    prune('exposed_ips_log', 'discovered_at');    // scan ledger would otherwise grow forever
 
     logger.info(`[DB Maintenance] Pruned ${total} records older than ${retentionDays} days`);
     return total;

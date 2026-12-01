@@ -87,7 +87,9 @@ function getSourceReputation(sourceName) {
 function setSourceReputation(sourceName, weight) {
   if (!sourceName) return;
   const normalized = Math.min(Math.max(Number(weight) || 0.70, 0.0), 1.0);
-  dynamicReputations.set(String(sourceName).toLowerCase().trim(), normalized);
+  const key = String(sourceName).toLowerCase().trim().slice(0, 100);
+  if (!key) return;
+  dynamicReputations.set(key, normalized);
   logger.info(`[Scorer] Updated source reputation for "${sourceName}": ${normalized.toFixed(2)}`);
 }
 

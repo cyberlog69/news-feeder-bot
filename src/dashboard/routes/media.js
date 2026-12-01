@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { DATA_DIR } = require('../../paths');
 const { publicBaseUrl } = require('../http');
+const logger = require('../../logger');
 
 const CARD_DIR = path.join(DATA_DIR, 'cards');
 
@@ -25,8 +26,9 @@ async function handleMediaRoutes({ req, res, url, secureHeaders }) {
         res.writeHead(200, { 'Content-Type': 'application/json', ...secureHeaders() });
         res.end(JSON.stringify(latest));
       } catch (err) {
+        logger.warn(`[Podcast] latest episode failed: ${err.message.split('\n')[0]}`);
         res.writeHead(500, { 'Content-Type': 'application/json', ...secureHeaders() });
-        res.end(JSON.stringify({ error: err.message }));
+        res.end(JSON.stringify({ error: 'Podcast unavailable' }));
       }
       return true;
     }
@@ -79,8 +81,9 @@ async function handleMediaRoutes({ req, res, url, secureHeaders }) {
         res.writeHead(404, { 'Content-Type': 'application/json', ...secureHeaders() });
         res.end(JSON.stringify({ error: 'Podcast audio file not found' }));
       } catch (err) {
+        logger.warn(`[Podcast] audio streaming failed: ${err.message.split('\n')[0]}`);
         res.writeHead(500, { 'Content-Type': 'application/json', ...secureHeaders() });
-        res.end(JSON.stringify({ error: err.message }));
+        res.end(JSON.stringify({ error: 'Podcast audio unavailable' }));
       }
       return true;
     }

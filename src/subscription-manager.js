@@ -16,8 +16,9 @@ function setSubscription(targetId, platform, topics) {
   if (!targetId || !platform) return;
 
   const topicList = (Array.isArray(topics) ? topics : String(topics || '').split(','))
-    .map((t) => t.toLowerCase().trim())
-    .filter(Boolean);
+    .map((t) => String(t).toLowerCase().trim().slice(0, 50))
+    .filter(Boolean)
+    .slice(0, 50);
 
   const topicsStr = topicList.length > 0 ? topicList.join(',') : 'all';
   saveSubscription(targetId, platform, topicsStr);

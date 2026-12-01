@@ -115,6 +115,12 @@ test('Dashboard Exposed IP Endpoints - /api/exposed-ips, /report, and /export re
     assert.equal(exportRes.status, 200);
     assert.ok(exportRes.headers['content-type'].includes('application/msword'));
     assert.ok(exportRes.headers['content-disposition'].includes('.doc'));
+
+    // 4. Header-injection attempt must be rejected by strict filter parsing.
+    const injRes = await httpGet('/api/exposed-ips/export?month=%22%0D%0AX-Injected:%20yes');
+    assert.equal(injRes.status, 200);
+    assert.equal(injRes.headers['x-injected'], undefined);
+    assert.ok(injRes.headers['content-disposition'].includes('All'));
   } finally {
     server.close();
   }

@@ -40,6 +40,11 @@ function createMinimalMp3Buffer(durationSec = 2) {
   return buffer;
 }
 
+/** Safely embed text inside XML CDATA (prevents `]]>` breakout). */
+function cdata(value) {
+  return String(value ?? '').replace(/]]>/g, ']]]]><![CDATA[>');
+}
+
 /** Estimate spoken duration from a script (~150 words/minute). */
 function estimateDuration(script) {
   const words = String(script || '').trim().split(/\s+/).filter(Boolean).length;
@@ -189,8 +194,8 @@ function generatePodcastRssXml(baseUrl = 'http://localhost:3000') {
       : '';
 
     return `    <item>
-      <title><![CDATA[${ep.title}]]></title>
-      <description><![CDATA[${ep.script}]]></description>
+      <title><![CDATA[${cdata(ep.title)}]]></title>
+      <description><![CDATA[${cdata(ep.script)}]]></description>
       <link>${cleanBase}/api/podcast/latest</link>
       <guid isPermaLink="false">${ep.episodeId}</guid>
       <pubDate>${new Date(ep.createdAt).toUTCString()}</pubDate>
@@ -464,25 +469,38 @@ function getPodcastXsl() {
  * @param {Array<object>} [articles]
  * @returns {object} - Episode details
  */
+let compileInFlight = null;
+
 async function compileDailyPodcast(articles = null) {
-  ensurePodcastDir();
-  const podcast = generatePodcastScript(articles);
-  const audio = await synthesizePodcastAudio(podcast.episodeId, podcast.script);
+  // Coalesce concurrent public requests so TTS and DB writes happen once.
+  if (compileInFlight) return compileInFlight;
 
-  const audioUrl = audio.audioPath ? `/api/podcast/audio/${podcast.episodeId}` : '';
-  savePodcastEpisode(podcast.episodeId, podcast.title, audioUrl, podcast.script, audio.duration);
+  compileInFlight = (async () => {
+    ensurePodcastDir();
+    const podcast = generatePodcastScript(articles);
+    const audio = await synthesizePodcastAudio(podcast.episodeId, podcast.script);
 
-  logger.info(
-    `[Podcast] 🎙️ Compiled daily briefing podcast: "${podcast.title}"` +
-    (audioUrl ? ` (${Math.round(audio.fileSize / 1024)} KB audio)` : ' (text only — no TTS audio)')
-  );
+    const audioUrl = audio.audioPath ? `/api/podcast/audio/${podcast.episodeId}` : '';
+    savePodcastEpisode(podcast.episodeId, podcast.title, audioUrl, podcast.script, audio.duration);
 
-  return {
-    ...podcast,
-    audioUrl,
-    duration: audio.duration,
-    fileSize: audio.fileSize
-  };
+    logger.info(
+      `[Podcast] 🎙️ Compiled daily briefing podcast: "${podcast.title}"` +
+      (audioUrl ? ` (${Math.round(audio.fileSize / 1024)} KB audio)` : ' (text only — no TTS audio)')
+    );
+
+    return {
+      ...podcast,
+      audioUrl,
+      duration: audio.duration,
+      fileSize: audio.fileSize
+    };
+  })();
+
+  try {
+    return await compileInFlight;
+  } finally {
+    compileInFlight = null;
+  }
 }
 
 module.exports = {

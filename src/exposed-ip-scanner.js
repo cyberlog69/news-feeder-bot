@@ -347,10 +347,19 @@ function saveExposedIp(record) {
 // ---------------------------------------------------------------------------
 // Daily scan: collect IPs from all public sources + enrich existing seed IPs
 // ---------------------------------------------------------------------------
-async function runDailyScan() {
-  logger.info('[ExposedIP] 🌐 Starting daily exposed-IP scan…');
+let scanRunning = false;
 
-  const saved = new Set();
+async function runDailyScan() {
+  if (scanRunning) {
+    logger.warn('[ExposedIP] A scan is already running — skipping this request.');
+    return 0;
+  }
+  scanRunning = true;
+
+  try {
+    logger.info('[ExposedIP] 🌐 Starting daily exposed-IP scan…');
+
+    const saved = new Set();
   let totalSaved = 0;
 
   // ── Phase 1: Shadowserver public tag feed ──────────────────────────────────
@@ -395,8 +404,11 @@ async function runDailyScan() {
     logger.warn(`[ExposedIP] Phase 2 failed: ${err.message}`);
   }
 
-  logger.success(`[ExposedIP] ✅ Daily scan complete — ${totalSaved} records saved`);
-  return totalSaved;
+    logger.success(`[ExposedIP] ✅ Daily scan complete — ${totalSaved} records saved`);
+    return totalSaved;
+  } finally {
+    scanRunning = false;
+  }
 }
 
 // ---------------------------------------------------------------------------

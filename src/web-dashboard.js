@@ -16,16 +16,11 @@
 //   127.0.0.1 in development (localhost only)
 
 const http = require('http');
-const fs   = require('fs');
-const path = require('path');
 
-const { DATA_DIR } = require('./paths');
-const CARD_DIR  = path.join(DATA_DIR, 'cards');
-const IS_PROD   = process.env.NODE_ENV === 'production';
+const IS_PROD = process.env.NODE_ENV === 'production';
 
 const { createRateLimiter, identifyToken, hasConfiguredTokens } = require('./security-guard');
 const { recordAuditEvent } = require('./audit-logger');
-const { isDemoMode } = require('./db');
 const { isAuthorized, isTokenValid, requestRole } = require('./dashboard/auth');
 const { getLatestLog, readBody } = require('./dashboard/http');
 const { buildHtml, buildLoginHtml } = require('./dashboard/html');
@@ -41,7 +36,9 @@ const AUTH_REQUIRED = hasConfiguredTokens();
 
 /** Sanitize a post-login redirect target. */
 function safeNext(value) {
-  return /^\/(?!\/)/.test(String(value || '/')) ? String(value) : '/';
+  const next = String(value || '/');
+  if (/[\x00-\x1F\x7F]/.test(next)) return '/';
+  return /^\/(?!\/)/.test(next) ? next : '/';
 }
 
 /**
@@ -84,6 +81,8 @@ function startDashboard(pipeline, port = 3000, startTime = Date.now(), onTrigger
 
     // ── Security headers helper ──────────────────────────────────────────
     function secureHeaders(extra = {}) {
+      const noStore = (url.startsWith('/api/') && !url.startsWith('/api/podcast/audio'))
+        || url === '/' || url === '/dashboard' || url === '/login' || url === '/metrics';
       return {
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'DENY',
@@ -91,11 +90,13 @@ function startDashboard(pipeline, port = 3000, startTime = Date.now(), onTrigger
         'Permissions-Policy': 'geolocation=(), camera=(), microphone=(), payment=()',
         'Cross-Origin-Opener-Policy': 'same-origin',
         'Cross-Origin-Resource-Policy': 'same-origin',
+        ...(noStore ? { 'Cache-Control': 'no-store' } : {}),
         ...(IS_PROD ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}),
         ...extra
       };
     }
 
+    try {
     // ── Health check endpoint (used by cloud platforms) ──────────────────
     if (url === '/health') {
       const stats  = pipeline.getStats();
@@ -335,7 +336,7 @@ function startDashboard(pipeline, port = 3000, startTime = Date.now(), onTrigger
     // ── /api/articles/search?q=... — archive keyword search ──────────────
     if (url === '/api/articles/search') {
       const { searchArticleArchive } = require('./db');
-      const q = String(query.q || '').trim();
+      const q = String(query.q || '').trim().slice(0, 200);
       if (!q) {
         res.writeHead(400, { 'Content-Type': 'application/json', ...secureHeaders() });
         res.end(JSON.stringify({ error: 'Missing required query parameter: q' }));
@@ -435,6 +436,20 @@ function startDashboard(pipeline, port = 3000, startTime = Date.now(), onTrigger
     // ── 404 → redirect to dashboard ──────────────────────────────────────
     res.writeHead(301, { Location: '/' });
     res.end();
+    } catch (err) {
+      const logger = require('./logger');
+      logger.error(`[Dashboard] Unhandled request error: ${String(err.message).split('\n')[0]}`);
+      if (!res.headersSent) {
+        try {
+          res.writeHead(500, { 'Content-Type': 'application/json', ...secureHeaders() });
+          res.end(JSON.stringify({ error: 'Internal server error' }));
+        } catch {
+          res.end();
+        }
+      } else {
+        try { res.end(); } catch {}
+      }
+    }
   });
 
   server.listen(listenPort, host, () => {

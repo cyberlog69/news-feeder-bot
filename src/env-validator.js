@@ -3,6 +3,7 @@
 // Validates targets, webhook URLs, and summarizer provider configurations.
 
 const logger = require('./logger');
+const { maskUrl } = require('./redact');
 
 const ALLOWED_PROVIDERS = [
   'groq', 'gemini', 'cerebras', 'mistral', 'cohere', 'cloudflare',
@@ -54,7 +55,7 @@ function validateEnv() {
           issues.push(`${name} points to a private/reserved address — refusing to use it (SSRF).`);
         }
       } catch {
-        issues.push(`${name} is not a valid URL: "${url}"`);
+        issues.push(`${name} is not a valid URL: ${maskUrl(url)}`);
       }
     }
   });
@@ -62,6 +63,35 @@ function validateEnv() {
   // Demo mode opt-in
   if (String(process.env.DEMO_MODE || '').toLowerCase() === 'true') {
     warnings.push('DEMO_MODE=true — sample threat data may be inserted and displayed.');
+  }
+
+  // Secret-strength / separation checks
+  const adminToken = (process.env.ADMIN_TOKEN || process.env.DASHBOARD_TOKEN || '').trim();
+  const analystToken = (process.env.ANALYST_TOKEN || '').trim();
+  const auditorToken = (process.env.AUDITOR_TOKEN || '').trim();
+  const sessionSecret = (process.env.SESSION_SECRET || '').trim();
+
+  for (const [name, value] of [
+    ['ADMIN_TOKEN', adminToken],
+    ['ANALYST_TOKEN', analystToken],
+    ['AUDITOR_TOKEN', auditorToken],
+    ['SESSION_SECRET', sessionSecret]
+  ]) {
+    if (value && value.length < 24) {
+      warnings.push(`${name} is shorter than 24 characters — use at least 32 random bytes.`);
+    }
+  }
+
+  if (sessionSecret && adminToken && sessionSecret === adminToken) {
+    warnings.push('SESSION_SECRET is identical to ADMIN_TOKEN — use a distinct random value.');
+  }
+
+  if (process.env.NODE_ENV === 'production' && !adminToken) {
+    warnings.push('No ADMIN_TOKEN configured in production — the dashboard and admin APIs will fail closed.');
+  }
+
+  if (!process.env.PUBLIC_BASE_URL) {
+    warnings.push('PUBLIC_BASE_URL is not set — public feed/alert links will use the request Host header.');
   }
 
   // 3. Summarizer provider validation

@@ -40,6 +40,16 @@ test('Podcast Generator - creates valid Apple/Spotify RSS 2.0 podcast XML feed w
   assert.ok(xsl.includes('Podcast RSS Feed'));
 });
 
+test('Podcast Generator - prevents CDATA breakout from untrusted article titles', async () => {
+  await compileDailyPodcast([
+    { title: 'Bad ]]> <script>alert(1)</script> title', url: 'https://example.com/cdata' }
+  ]);
+
+  const xml = generatePodcastRssXml('http://localhost:3000');
+  assert.equal(xml.includes(']]><script>'), false);
+  assert.ok(xml.includes(']]]]><![CDATA[>'));
+});
+
 test('Dashboard APIs - /api/detection-rules, /api/pocs, /api/watchlist, /api/threat-map, /podcast.xml, /podcast.xsl respond with 200', async () => {
   const mockPipeline = {
     getStats: () => ({ totalSent: 10 }),

@@ -71,7 +71,9 @@ function matchTechWatchlist(text = '') {
  */
 function addTechnology(keyword, category = 'General', addedBy = 'admin') {
   ensureWatchlistSeeded();
-  addWatchlistKeyword(keyword, category, addedBy);
+  const cleanKeyword = String(keyword || '').trim().slice(0, 100);
+  if (!cleanKeyword) return;
+  addWatchlistKeyword(cleanKeyword, String(category || 'General').trim().slice(0, 80), String(addedBy || 'admin').slice(0, 100));
 }
 
 /**

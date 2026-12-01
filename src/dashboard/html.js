@@ -302,6 +302,9 @@ function buildHtml(stats, recentArticles, logLines, startTime, options = {}) {
     function esc(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
+    function safeHttp(u) {
+      return /^https?:\/\//i.test(String(u || '')) ? String(u) : '#';
+    }
     function authHeaders(extra) {
       var headers = Object.assign({}, extra || {});
       var el = document.getElementById('triggerToken');
@@ -376,16 +379,10 @@ function buildHtml(stats, recentArticles, logLines, startTime, options = {}) {
     loadTrends();
 
     // ── 3D Threat Globe Canvas & Radar Animation ────────────────────
+    // No hardcoded victims: production must never display fabricated threats.
+    // Demo fixtures come from /api/threat-map only when DEMO_MODE=true.
     var threatGlobeAnimId = null;
-    var defaultThreatNodes = [
-      { target: 'Financial Core Banking Perimeter', threatActor: 'LockBit 3.0', country: 'United States', sector: 'Finance', lat: 40.71, lon: -74.00 },
-      { target: 'Cloud Gateway & VPN Perimeter', threatActor: 'RansomHub', country: 'United Kingdom', sector: 'Telecom', lat: 51.50, lon: -0.12 },
-      { target: 'Healthcare Patient Records Portal', threatActor: 'BlackCat/ALPHV', country: 'Germany', sector: 'Healthcare', lat: 52.52, lon: 13.40 },
-      { target: 'Supply Chain & Logistics Network', threatActor: 'Volt Typhoon', country: 'Australia', sector: 'Logistics', lat: -33.86, lon: 151.20 },
-      { target: 'Energy Dispatch Grid Substation', threatActor: 'Akira', country: 'Japan', sector: 'Energy', lat: 35.67, lon: 139.65 },
-      { target: 'Defense Contractor Extranet', threatActor: 'Play Ransomware', country: 'France', sector: 'Defense', lat: 48.85, lon: 2.35 }
-    ];
-    var activeThreatNodes = defaultThreatNodes.slice();
+    var activeThreatNodes = [];
 
     function initThreatGlobe() {
       var canvas = document.getElementById('threatGlobeCanvas');
@@ -596,24 +593,21 @@ function buildHtml(stats, recentArticles, logLines, startTime, options = {}) {
           '<span style="color:var(--muted);margin:0 6px;">➔</span> ' +
           '<span style="color:var(--text);font-weight:600;">' + esc(n.target) + '</span>' +
           '<div style="color:var(--muted);font-size:11px;margin-top:2px;">📍 ' + esc(n.country) + ' • Sector: ' + esc(n.sector) + '</div></div>';
-      }).join('') : '<div class="log-info">Active global threat telemetry streaming…</div>';
+      }).join('') : '<div class="log-info">No ransomware victims collected yet.</div>';
       box.innerHTML = listHtml;
     }
 
     async function loadThreatMap() {
-      // Show default threats immediately
-      renderThreatList(activeThreatNodes);
+      renderThreatList([]);
       try {
         var res = await fetch('/api/threat-map');
         if (res.ok) {
           var data = await res.json();
-          if (data && data.nodes && data.nodes.length > 0) {
-            activeThreatNodes = data.nodes;
-            renderThreatList(activeThreatNodes);
-          }
+          activeThreatNodes = (data && Array.isArray(data.nodes)) ? data.nodes : [];
+          renderThreatList(activeThreatNodes);
         }
       } catch (e) {
-        // Keeps default activeThreatNodes rendered
+        renderThreatList([]);
       }
     }
 
@@ -682,7 +676,7 @@ function buildHtml(stats, recentArticles, logLines, startTime, options = {}) {
             return '<tr><td><b style="color:var(--red);">🔥 ' + esc(p.cveId) + '</b></td>' +
               '<td>' + esc(p.source) + '</td>' +
               '<td>' + new Date(p.discoveredAt).toLocaleDateString() + '</td>' +
-              '<td><a href="' + esc(p.pocUrl) + '" target="_blank" class="btn" style="color:var(--blue);">🔍 Inspect PoC Repo</a></td></tr>';
+              '<td><a href="' + esc(safeHttp(p.pocUrl)) + '" target="_blank" rel="noopener noreferrer" class="btn" style="color:var(--blue);">🔍 Inspect PoC Repo</a></td></tr>';
           }).join('') + '</tbody></table>'
         ) : '<div class="log-info">No active exploit PoCs indexed yet</div>';
       } catch (e) {

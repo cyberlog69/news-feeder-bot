@@ -48,7 +48,7 @@
 | 💾 **Persistent Runtime State** | The digest buffer and Telegram `getUpdates` offset are stored in SQLite, so restarts no longer lose buffered digests or replay old commands. |
 | 🛡️ **SSRF Hardening** | RSS **and** full-text article fetches follow redirects manually and re-validate every hop. Article HTML is fetched safely and passed to `extractFromHtml()`, so the extractor performs no network I/O. |
 | 🎙️ **Pluggable TTS** | `TTS_PROVIDER=google\|openai\|elevenlabs\|none`. Audio is generated only when real speech synthesis succeeds; otherwise the podcast/voice note is explicitly text-only. |
-| 🧪 **109/109 Passing Unit Tests** | Offline-by-default test suite covering login/session, RBAC, SSRF, persistence, commands, subscriptions, SIEM/STIX, podcast handling, and dashboard routes. CI runs it before deploy. |
+| 🧪 **111/111 Passing Unit Tests** | Offline-by-default test suite covering login/session, RBAC, SSRF, persistence, commands, subscriptions, SIEM/STIX, podcast handling, and dashboard routes. CI runs it before deploy. |
 
 ---
 
@@ -363,7 +363,7 @@ Run the Node.js native test suite:
 npm test
 ```
 
-### Test Suite Breakdown (109/109 Passed)
+### Test Suite Breakdown (111/111 Passed)
 - `test/phase1-enterprise.test.js` — SIEM KQL/SPL push, STIX/TAXII 2.1 threat sharing, TTS podcast audio handling, and source reputation
 - `test/enterprise-security.test.js` — RBAC token validation, sliding-window rate limiting, CEF/ECS audit logging & DB maintenance
 - `test/social-broadcast.test.js` — Mastodon/Bluesky broadcasters and public RSS/Atom/JSON feed generators
@@ -382,6 +382,7 @@ npm test
 - `test/rag.test.js` — TF-IDF vectorization, Cosine Similarity, and RAG answer synthesis
 - `test/scorer.test.js` — Article scoring & threshold evaluation
 - `test/security.test.js` — SSRF URL validator and RBAC fail-closed behaviour
+- `test/threat-map.test.js` — no fabricated threat nodes when demo mode is off
 - `test/session.test.js` — signed dashboard session cookies (tamper/expiry)
 - `test/login.test.js` — dashboard login flow and protected read-only APIs
 - `test/summarizer.test.js` — Multi-provider AI summarization cascade

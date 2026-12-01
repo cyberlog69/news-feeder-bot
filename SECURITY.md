@@ -65,8 +65,10 @@ Do not access, modify, or exfiltrate data that is not yours, and do not run deni
   - `auditor`: read-only audit log, subscriptions, metrics, and console.
 - **Fail-closed behavior:** when no token is configured in production, admin routes return `401` and the dashboard redirects to a login page that explains authentication is not configured. Development without tokens stays open for local use.
 - **Protected surface:** `/` and all `/api/*` routes require a session or bearer token in production, except explicitly public endpoints: `/health`, the podcast endpoints, `/api/stix/bundle`, `/api/misp/events`, the syndication feeds, and TAXII 2.1.
-- **Rate limiting:** per-IP sliding window on all routes except `/health`. Set `TRUST_PROXY=true` only when the bot is behind a trusted reverse proxy so `X-Forwarded-For` is honoured safely.
+- **Rate limiting:** per-IP sliding window on all routes except `/health`, with a bounded IP map. Set `TRUST_PROXY=true` only when the bot is behind a trusted reverse proxy so `X-Forwarded-For` is honoured safely.
 - **Session key:** `SESSION_SECRET` should be a distinct random value. If unset, the admin token is used as the signing key, so rotating the token invalidates all sessions.
+- **Caching:** dashboard, login, metrics, and `/api/*` responses are sent with `Cache-Control: no-store` to avoid leaking authenticated data through shared caches.
+- **Input validation:** exposed-IP report filters accept only strict month/country codes; export filenames cannot be used for header injection. Public threat-map data is empty unless `DEMO_MODE=true`; the dashboard contains no hardcoded victim fixtures.
 
 ### Network and SSRF protections
 
@@ -138,6 +140,8 @@ The provided Dockerfile:
 - **Exposed-IP scanning is experimental** and depends on operator-supplied seed addresses.
 - **Dashboard authentication is token-based**, not a per-user account database. For multi-user or internet-facing deployments, place the console behind an identity-aware proxy (Google IAP, Cloudflare Access, oauth2-proxy, etc.).
 - Public endpoints such as `/health`, syndication feeds, TAXII, STIX, and podcast audio are intentionally unauthenticated. Do not put sensitive data in them.
+- **Set `PUBLIC_BASE_URL`.** Without it, public feed/alert links are derived from the request `Host` header. The value is validated but can still be spoofed by a direct client; a fixed public URL avoids host-header poisoning.
+- **DNS-rebinding window:** feed URLs are validated by resolving DNS before fetch, but Node's fetch resolves the hostname again when connecting. A hostile DNS server could theoretically change the answer between checks. Egress filtering is the mitigation.
 
 ---
 
