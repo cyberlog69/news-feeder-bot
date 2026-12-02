@@ -48,7 +48,7 @@
 | 💾 **Persistent Runtime State** | The digest buffer and Telegram `getUpdates` offset are stored in SQLite, so restarts no longer lose buffered digests or replay old commands. |
 | 🛡️ **SSRF Hardening** | RSS **and** full-text article fetches follow redirects manually and re-validate every hop. Article HTML is fetched safely and passed to `extractFromHtml()`, so the extractor performs no network I/O. |
 | 🎙️ **Pluggable TTS** | `TTS_PROVIDER=google\|openai\|elevenlabs\|none`. Audio is generated only when real speech synthesis succeeds; otherwise the podcast/voice note is explicitly text-only. |
-| 🧪 **111/111 Passing Unit Tests** | Offline-by-default test suite covering login/session, RBAC, SSRF, persistence, commands, subscriptions, SIEM/STIX, podcast handling, and dashboard routes. CI runs it before deploy. |
+| 🧪 **112/112 Passing Unit Tests** | Offline-by-default test suite covering login/session, RBAC, SSRF, persistence, commands, subscriptions, SIEM/STIX, podcast handling, and dashboard routes. CI runs it before deploy. |
 
 ---
 
@@ -263,7 +263,8 @@ The Web Dashboard listens on `http://localhost:3000`:
 - `GET /metrics` — System metrics and Prometheus format (`/metrics?format=prometheus`). Requires an auditor token or session.
 - `GET /events` — Server-Sent Events (SSE) live log stream. Requires a token.
 - `POST /trigger` — Trigger a manual pipeline cycle (admin token/session; fails closed in production).
-- All other `/api/*` routes require a valid session or bearer token in production. Public exceptions: `/api/podcast/*`, `/api/stix/bundle`, `/api/misp/events`, plus the syndication feeds and TAXII endpoints.
+- All other `/api/*` routes require a valid session or bearer token in production. Public exceptions: `/api/podcast/latest` and `/api/podcast/audio*`, `/api/stix/bundle`, `/api/misp/events`, plus the syndication feeds and TAXII endpoints.
+- `POST /api/podcast/generate` — generate the daily episode on demand (admin token/session). Scheduled generation runs daily at `settings.podcastHour` (default 06:00).
 - `GET /api/subscriptions` — List topic subscriptions (auditor token).
 - `POST /api/subscriptions` / `DELETE /api/subscriptions` — Manage per-target topic filters (admin token).
 - `GET /api/feed-health` — Real-time RSS Feed Health Index matrix.
@@ -363,7 +364,7 @@ Run the Node.js native test suite:
 npm test
 ```
 
-### Test Suite Breakdown (111/111 Passed)
+### Test Suite Breakdown (112/112 Passed)
 - `test/phase1-enterprise.test.js` — SIEM KQL/SPL push, STIX/TAXII 2.1 threat sharing, TTS podcast audio handling, and source reputation
 - `test/enterprise-security.test.js` — RBAC token validation, sliding-window rate limiting, CEF/ECS audit logging & DB maintenance
 - `test/social-broadcast.test.js` — Mastodon/Bluesky broadcasters and public RSS/Atom/JSON feed generators

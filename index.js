@@ -351,6 +351,19 @@ async function main() {
     `digest ${config.digest?.enabled ? `daily at ${config.digest.sendAt} (${config.digest.timezone || 'UTC'})` : 'disabled'}`
   );
 
+  // ── Daily podcast generation (public GET no longer triggers TTS) ──────────
+  const podcastHour = clampInt(config.settings?.podcastHour, 0, 23, 6);
+  cron.schedule(`0 ${podcastHour} * * *`, async () => {
+    try {
+      const { compileDailyPodcast } = require('./src/podcast-generator');
+      const episode = await compileDailyPodcast();
+      logger.info(`[Podcast] Scheduled episode generated: ${episode.episodeId}`);
+    } catch (err) {
+      logger.warn(`[Podcast] Scheduled generation failed: ${err.message.split('\n')[0]}`);
+    }
+  });
+  logger.info(`Daily podcast generation scheduled at ${podcastHour}:00`);
+
   // ── Health check cron (daily at configured hour) ──────────────────────────
   const healthHour = parseInt(config.settings?.healthCheckHour, 10);
   if (!isNaN(healthHour) && healthHour >= 0 && healthHour <= 23) {

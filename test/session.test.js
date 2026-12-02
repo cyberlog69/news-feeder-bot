@@ -3,6 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   COOKIE_NAME,
+  HOST_COOKIE_NAME,
+  getCookieName,
   createSession,
   verifySession,
   parseCookies,
@@ -48,4 +50,19 @@ test('session - cookie helpers set HttpOnly/SameSite and can clear', () => {
 
   const clear = clearSessionCookie();
   assert.ok(clear.includes('Max-Age=0'));
+});
+
+test('session - uses the __Host- cookie prefix in production', () => {
+  const saved = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = 'production';
+    assert.equal(getCookieName(), HOST_COOKIE_NAME);
+    const set = sessionCookie('abc.def', { secure: true });
+    assert.ok(set.startsWith('__Host-newsbot_session='));
+    assert.ok(set.includes('Secure'));
+    assert.ok(set.includes('Path=/'));
+    assert.equal(set.includes('Domain='), false);
+  } finally {
+    process.env.NODE_ENV = saved;
+  }
 });

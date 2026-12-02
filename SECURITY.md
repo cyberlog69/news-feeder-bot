@@ -58,13 +58,13 @@ Do not access, modify, or exfiltrate data that is not yours, and do not run deni
 
 ### Authentication and authorization
 
-- **Dashboard login** accepts a configured `ADMIN_TOKEN`, `ANALYST_TOKEN`, or `AUDITOR_TOKEN`. A successful login issues a short-lived (12-hour) HMAC-signed `HttpOnly`, `SameSite=Strict` cookie, marked `Secure` when `NODE_ENV=production`.
+- **Dashboard login** accepts a configured `ADMIN_TOKEN`, `ANALYST_TOKEN`, or `AUDITOR_TOKEN`. A successful login issues a short-lived (12-hour) HMAC-signed `HttpOnly`, `SameSite=Strict` cookie, marked `Secure` and prefixed `__Host-` when `NODE_ENV=production`.
 - **Role hierarchy:** `admin` > `analyst` > `auditor`.
   - `admin`: full access, including `/trigger`, source management, subscriptions, DB backup, SIEM push, and threat sync.
   - `analyst`: console, read APIs, watchlist and source management.
   - `auditor`: read-only audit log, subscriptions, metrics, and console.
 - **Fail-closed behavior:** when no token is configured in production, admin routes return `401` and the dashboard redirects to a login page that explains authentication is not configured. Development without tokens stays open for local use.
-- **Protected surface:** `/` and all `/api/*` routes require a session or bearer token in production, except explicitly public endpoints: `/health`, the podcast endpoints, `/api/stix/bundle`, `/api/misp/events`, the syndication feeds, and TAXII 2.1.
+- **Protected surface:** `/` and all `/api/*` routes require a session or bearer token in production, except explicitly public endpoints: `/health`, `/api/podcast/latest`, `/api/podcast/audio*`, `/api/stix/bundle`, `/api/misp/events`, the syndication feeds, and TAXII 2.1. Podcast generation is admin-only (`POST /api/podcast/generate`) and scheduled by cron, so public requests cannot trigger TTS or paid provider calls.
 - **Rate limiting:** per-IP sliding window on all routes except `/health`, with a bounded IP map. Set `TRUST_PROXY=true` only when the bot is behind a trusted reverse proxy so `X-Forwarded-For` is honoured safely.
 - **Session key:** `SESSION_SECRET` should be a distinct random value. If unset, the admin token is used as the signing key, so rotating the token invalidates all sessions.
 - **Caching:** dashboard, login, metrics, and `/api/*` responses are sent with `Cache-Control: no-store` to avoid leaking authenticated data through shared caches.

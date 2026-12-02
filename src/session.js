@@ -5,7 +5,13 @@
 const crypto = require('crypto');
 
 const COOKIE_NAME = 'newsbot_session';
+const HOST_COOKIE_NAME = '__Host-newsbot_session';
 const DEFAULT_TTL_SECONDS = 12 * 60 * 60; // 12 hours
+
+/** `__Host-` cookies require Secure, Path=/, and no Domain. */
+function getCookieName() {
+  return process.env.NODE_ENV === 'production' ? HOST_COOKIE_NAME : COOKIE_NAME;
+}
 
 function getSecret() {
   return String(
@@ -92,7 +98,7 @@ function parseCookies(header) {
 /** Build a Set-Cookie header value. */
 function sessionCookie(value, { secure = false, ttlSeconds = DEFAULT_TTL_SECONDS } = {}) {
   const attrs = [
-    `${COOKIE_NAME}=${encodeURIComponent(value)}`,
+    `${getCookieName()}=${encodeURIComponent(value)}`,
     'HttpOnly',
     'SameSite=Strict',
     'Path=/',
@@ -105,7 +111,7 @@ function sessionCookie(value, { secure = false, ttlSeconds = DEFAULT_TTL_SECONDS
 /** Build a Set-Cookie header that removes the session. */
 function clearSessionCookie({ secure = false } = {}) {
   const attrs = [
-    `${COOKIE_NAME}=`,
+    `${getCookieName()}=`,
     'HttpOnly',
     'SameSite=Strict',
     'Path=/',
@@ -117,6 +123,8 @@ function clearSessionCookie({ secure = false } = {}) {
 
 module.exports = {
   COOKIE_NAME,
+  HOST_COOKIE_NAME,
+  getCookieName,
   DEFAULT_TTL_SECONDS,
   createSession,
   verifySession,

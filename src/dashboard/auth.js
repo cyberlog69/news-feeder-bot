@@ -7,7 +7,7 @@ const {
   roleSatisfies,
   hasConfiguredTokens
 } = require('../security-guard');
-const { verifySession, parseCookies, COOKIE_NAME } = require('../session');
+const { verifySession, parseCookies, COOKIE_NAME, getCookieName } = require('../session');
 const { recordAuditEvent } = require('../audit-logger');
 
 /** Extract a bearer token from the Authorization header. */
@@ -25,7 +25,8 @@ function requestRole(req) {
   }
 
   const cookies = parseCookies(req.headers.cookie);
-  return verifySession(cookies[COOKIE_NAME]);
+  // Accept the legacy name during the transition to __Host- cookies.
+  return verifySession(cookies[getCookieName()] || cookies[COOKIE_NAME]);
 }
 
 /**

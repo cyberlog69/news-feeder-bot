@@ -688,6 +688,12 @@ function buildHtml(stats, recentArticles, logLines, startTime, options = {}) {
     async function loadPodcast() {
       try {
         var res = await fetch('/api/podcast/latest');
+        if (res.status === 404) {
+          document.getElementById('podcastTitle').textContent = 'No podcast generated yet';
+          document.getElementById('podcastScript').textContent =
+            'An administrator can generate the daily briefing with POST /api/podcast/generate, or wait for the scheduled run.';
+          return;
+        }
         var data = await res.json();
         if (data) {
           document.getElementById('podcastTitle').textContent = data.title || 'Daily Cyber Threat Briefing';

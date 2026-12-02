@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { DATA_DIR } = require('../../paths');
 const { publicBaseUrl } = require('../http');
+const { isTokenValid } = require('../auth');
 const logger = require('../../logger');
 
 const CARD_DIR = path.join(DATA_DIR, 'cards');
@@ -18,10 +19,11 @@ async function handleMediaRoutes({ req, res, url, secureHeaders }) {
     if (url === '/api/podcast/latest') {
       try {
         const { getLatestPodcastEpisode } = require('../../db');
-        const { compileDailyPodcast } = require('../../podcast-generator');
-        let latest = getLatestPodcastEpisode();
+        const latest = getLatestPodcastEpisode();
         if (!latest) {
-          latest = await compileDailyPodcast();
+          res.writeHead(404, { 'Content-Type': 'application/json', ...secureHeaders() });
+          res.end(JSON.stringify({ error: 'No podcast generated yet' }));
+          return true;
         }
         res.writeHead(200, { 'Content-Type': 'application/json', ...secureHeaders() });
         res.end(JSON.stringify(latest));
@@ -29,6 +31,25 @@ async function handleMediaRoutes({ req, res, url, secureHeaders }) {
         logger.warn(`[Podcast] latest episode failed: ${err.message.split('\n')[0]}`);
         res.writeHead(500, { 'Content-Type': 'application/json', ...secureHeaders() });
         res.end(JSON.stringify({ error: 'Podcast unavailable' }));
+      }
+      return true;
+    }
+
+    if (url === '/api/podcast/generate' && req.method === 'POST') {
+      if (!isTokenValid(req, 'admin')) {
+        res.writeHead(401, { 'Content-Type': 'application/json', ...secureHeaders() });
+        res.end(JSON.stringify({ error: 'Unauthorized: admin token required' }));
+        return true;
+      }
+      try {
+        const { compileDailyPodcast } = require('../../podcast-generator');
+        const episode = await compileDailyPodcast();
+        res.writeHead(200, { 'Content-Type': 'application/json', ...secureHeaders() });
+        res.end(JSON.stringify(episode));
+      } catch (err) {
+        logger.warn(`[Podcast] generation failed: ${err.message.split('\n')[0]}`);
+        res.writeHead(500, { 'Content-Type': 'application/json', ...secureHeaders() });
+        res.end(JSON.stringify({ error: 'Podcast generation failed' }));
       }
       return true;
     }

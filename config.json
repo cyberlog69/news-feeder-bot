@@ -103,6 +103,7 @@
     "summaryBulletPoints": 3,
     "delayBetweenMessagesSec": 3,
     "healthCheckHour": 8,
+    "podcastHour": 6,
     "dashboardPort": 3000,
     "maintenanceHour": 3,
     "recordRetentionDays": 90,
