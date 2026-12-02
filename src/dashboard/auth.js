@@ -7,7 +7,8 @@ const {
   roleSatisfies,
   hasConfiguredTokens
 } = require('../security-guard');
-const { verifySession, parseCookies, COOKIE_NAME, getCookieName } = require('../session');
+const { verifySessionData, parseCookies, COOKIE_NAME, getCookieName } = require('../session');
+const { hasUsers, getUserById } = require('../db');
 const { recordAuditEvent } = require('../audit-logger');
 
 /** Extract a bearer token from the Authorization header. */
@@ -16,25 +17,43 @@ function providedToken(req) {
   return String(header).replace(/^Bearer\s+/i, '').trim();
 }
 
-/** Determine the requester role from a bearer token or session cookie. */
-function requestRole(req) {
+/** Determine the requester identity from a bearer token or session cookie. */
+function requestIdentity(req) {
   const token = providedToken(req);
   if (token) {
     const role = identifyToken(token);
-    if (role) return role;
+    if (role) return { role, userId: null, username: 'token' };
   }
 
   const cookies = parseCookies(req.headers.cookie);
-  // Accept the legacy name during the transition to __Host- cookies.
-  return verifySession(cookies[getCookieName()] || cookies[COOKIE_NAME]);
+  // Accept the legacy cookie name during the transition to __Host- cookies.
+  const data = verifySessionData(cookies[getCookieName()] || cookies[COOKIE_NAME]);
+  if (!data) return null;
+
+  // Re-check the account on every request so disabling a user or changing a
+  // role takes effect immediately, not when the 12-hour cookie expires.
+  if (data.userId != null) {
+    const user = getUserById(data.userId);
+    if (!user || !user.active) return null;
+    return { role: user.role, userId: user.id, username: user.username };
+  }
+
+  return data;
+}
+
+/** Determine the requester role from a bearer token or session cookie. */
+function requestRole(req) {
+  const identity = requestIdentity(req);
+  return identity ? identity.role : null;
 }
 
 /**
  * Is this request authorized for the required role?
- * Development without configured tokens stays open; production fails closed.
+ * With no tokens and no users, development stays open and production fails
+ * closed. With users, a valid session is always required.
  */
 function isAuthorized(req, requiredRole = 'analyst') {
-  if (!hasConfiguredTokens()) {
+  if (!hasConfiguredTokens() && !hasUsers()) {
     return process.env.NODE_ENV !== 'production';
   }
   return roleSatisfies(requestRole(req), requiredRole);
@@ -71,6 +90,7 @@ function isTokenValid(req, requiredRole = 'analyst', clientIp = null) {
 
 module.exports = {
   providedToken,
+  requestIdentity,
   requestRole,
   isAuthorized,
   isTokenValid,

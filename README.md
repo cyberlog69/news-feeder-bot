@@ -1,6 +1,6 @@
 <div align="center">
 
-# 📰 News Feeder Bot v3.18.0
+# 📰 News Feeder Bot v3.19.0
 
 ### Autonomous Cybersecurity & Tech Intelligence Platform — Delivered Across 9 Platforms
 #### Threat Intel (CVE/EPSS/IOC/MITRE) · Sigma/YARA & Sentinel KQL · STIX/TAXII 2.1 · TTS Cyber Podcast · 3D Threat Globe · 0 Audit Vulnerabilities
@@ -17,7 +17,7 @@
 
 ## 📌 Table of Contents
 
-- [What's New in v3.18.0](#-whats-new-in-v3180)
+- [What's New in v3.19.0](#-whats-new-in-v3190)
 - [Features](#-features)
 - [Supported Delivery Channels](#-supported-delivery-channels)
 - [Quick Start](#-quick-start)
@@ -39,16 +39,17 @@
 
 ---
 
-## 🆕 What's New in v3.18.0
+## 🆕 What's New in v3.19.0
 
 | Module | Details |
 |---|---|
+| 👥 **User Accounts & Roles** | Replace long-token human login with username/email + password accounts. Passwords use scrypt, five failures lock an account for 15 minutes, roles are re-checked per request, and the last admin is protected. Includes a CLI (`npm run users`) and an admin-only Users panel/API. |
 | 🔐 **Dashboard Login & RBAC** | Token login issues a short-lived HMAC-signed `HttpOnly`, `SameSite=Strict` cookie. `/` and every `/api/*` route are protected in production (public exceptions: podcast, STIX/MISP, syndication feeds, TAXII, `/health`). Admin/analyst/auditor roles are enforced. |
 | 🧩 **Modular Dashboard** | Templates, auth, HTTP helpers, sessions, and six route groups were extracted. `src/web-dashboard.js` dropped from ~2,360 lines to ~416 lines. |
 | 💾 **Persistent Runtime State** | The digest buffer and Telegram `getUpdates` offset are stored in SQLite, so restarts no longer lose buffered digests or replay old commands. |
 | 🛡️ **SSRF Hardening** | RSS **and** full-text article fetches follow redirects manually and re-validate every hop. Article HTML is fetched safely and passed to `extractFromHtml()`, so the extractor performs no network I/O. |
 | 🎙️ **Pluggable TTS** | `TTS_PROVIDER=google\|openai\|elevenlabs\|none`. Audio is generated only when real speech synthesis succeeds; otherwise the podcast/voice note is explicitly text-only. |
-| 🧪 **112/112 Passing Unit Tests** | Offline-by-default test suite covering login/session, RBAC, SSRF, persistence, commands, subscriptions, SIEM/STIX, podcast handling, and dashboard routes. CI runs it before deploy. |
+| 🧪 **114/114 Passing Unit Tests** | Offline-by-default test suite covering login/session, RBAC, SSRF, persistence, commands, subscriptions, SIEM/STIX, podcast handling, and dashboard routes. CI runs it before deploy. |
 
 ---
 
@@ -115,7 +116,12 @@ npm install
 # 3. Configure & Run
 cp .env.example .env
 npm start
+
+# 4. Create the first dashboard administrator (in another terminal)
+npm run users -- add --username admin --email you@example.com --role admin
 ```
+
+Then sign in at `http://localhost:3000/login` with that username/email and password. The long `ADMIN_TOKEN` remains available for API clients and as a bootstrap/recovery login, but it is no longer required for humans.
 ---
 
 ## 🧪 AI Summarizer & Live Diagnostics (`npm run test-ai`)
@@ -224,10 +230,10 @@ DEFAULT_LANGUAGE=en
 | `ELEVENLABS_API_KEY` / `ELEVENLABS_VOICE_ID` | Optional | — | Required for `TTS_PROVIDER=elevenlabs` |
 | `DEFAULT_LANGUAGE` | Optional | `en` | Default output language code (`en`, `es`, `de`, `fr`, etc.) |
 | `DASHBOARD_TOKEN` | Optional | — | Legacy alias for the admin token; secures `/trigger` and admin APIs |
-| `ADMIN_TOKEN` | Optional | — | Full-access token for administrative APIs |
+| `ADMIN_TOKEN` | Optional | — | Full-access token for API clients and bootstrap/recovery login |
+| `SESSION_SECRET` | Optional | admin token | HMAC key for dashboard session cookies |
 | `ANALYST_TOKEN` | Optional | — | Analyst-level token (`/api/watchlist`, source management) |
 | `AUDITOR_TOKEN` | Optional | — | Read-only token for `/api/audit-log` and `/api/subscriptions` |
-| `SESSION_SECRET` | Optional | admin token | HMAC key for dashboard session cookies |
 | `COMMAND_ADMIN_USERS` | Optional | — | Comma-separated chat user IDs allowed to run admin-only bot commands |
 | `DEMO_MODE` | Optional | `false` | Enables sample/fixture threat data (never enable in production) |
 | `EXPOSED_IP_SEEDS` | Optional | — | Comma-separated real IPv4 addresses to enrich during exposed-IP scans |
@@ -257,7 +263,9 @@ Interactive commands are long-polled/listened for on the **configured WhatsApp a
 The Web Dashboard listens on `http://localhost:3000`:
 
 ### Endpoints
-- `GET /login` / `POST /login` / `GET /logout` — Signed HttpOnly cookie session for the console and read-only APIs.
+- `GET /login` / `POST /login` / `GET /logout` — Username/email + password login (or legacy access token) with a signed HttpOnly cookie.
+- `GET /api/users` / `POST /api/users` — List/create dashboard users (admin).
+- `PATCH /api/users/:id` / `DELETE /api/users/:id` — Change role, enable/disable, reset password, or delete a user (admin).
 - `GET /` — Full HTML Web Dashboard with tabbed navigation (`Overview`, `Feed Health`, `Rules & Filters`). Redirects to `/login` in production until authenticated.
 - `GET /health` — JSON Health Check for cloud platforms (`{"status": "ok", "uptime": 120}`). Public.
 - `GET /metrics` — System metrics and Prometheus format (`/metrics?format=prometheus`). Requires an auditor token or session.
@@ -272,6 +280,44 @@ The Web Dashboard listens on `http://localhost:3000`:
 - `POST /api/sources/toggle` — Toggle source on/off in `config.json` with hot reloading.
 - `POST /api/sources/add` — Add a new RSS feed URL.
 - `POST /api/sources/delete` — Delete an existing RSS feed.
+
+---
+
+## 👥 User Accounts & Roles
+
+Dashboard users are stored in SQLite (`users` table). Passwords are hashed with **scrypt**; the raw password is never stored. Five failed attempts lock an account for 15 minutes. Roles are re-checked on every request, so changes take effect immediately.
+
+| Role | Access |
+|---|---|
+| `admin` | Everything: console, user management, trigger, sources, subscriptions, DB backup, SIEM push |
+| `analyst` | Console, read APIs, watchlist, source management |
+| `auditor` | Read-only console, audit log, subscriptions, metrics |
+
+### CLI
+
+```bash
+# Create the first administrator (prompts for the password)
+npm run users -- add --username admin --email you@example.com --role admin
+
+# Or pass a password non-interactively (avoid shell history on shared hosts)
+NEWSBOT_USER_PASSWORD='a-long-random-password' \
+  npm run users -- add --username admin --email you@example.com --role admin
+
+npm run users -- list
+npm run users -- role --user analyst1 --role analyst
+npm run users -- passwd --user analyst1
+npm run users -- disable --user analyst1
+npm run users -- enable  --user analyst1
+npm run users -- delete  --user analyst1
+```
+
+The last active administrator cannot be demoted, disabled, or deleted.
+
+### Dashboard
+
+Admins get a **User Accounts** panel on the dashboard where they can create users, change roles, reset passwords, disable accounts, and delete users. Non-admin roles do not see the panel and receive `401` from `/api/users`.
+
+The legacy `ADMIN_TOKEN` still works for API clients and as a bootstrap/recovery login; it is shown under “Use an access token instead” on the login page when configured.
 
 ---
 
@@ -364,7 +410,7 @@ Run the Node.js native test suite:
 npm test
 ```
 
-### Test Suite Breakdown (112/112 Passed)
+### Test Suite Breakdown (114/114 Passed)
 - `test/phase1-enterprise.test.js` — SIEM KQL/SPL push, STIX/TAXII 2.1 threat sharing, TTS podcast audio handling, and source reputation
 - `test/enterprise-security.test.js` — RBAC token validation, sliding-window rate limiting, CEF/ECS audit logging & DB maintenance
 - `test/social-broadcast.test.js` — Mastodon/Bluesky broadcasters and public RSS/Atom/JSON feed generators
@@ -384,6 +430,7 @@ npm test
 - `test/scorer.test.js` — Article scoring & threshold evaluation
 - `test/security.test.js` — SSRF URL validator and RBAC fail-closed behaviour
 - `test/threat-map.test.js` — no fabricated threat nodes when demo mode is off
+- `test/users.test.js` — scrypt hashing, login lockout, role changes, and last-admin protection
 - `test/session.test.js` — signed dashboard session cookies (tamper/expiry)
 - `test/login.test.js` — dashboard login flow and protected read-only APIs
 - `test/summarizer.test.js` — Multi-provider AI summarization cascade
@@ -395,7 +442,7 @@ npm test
 ## 🔒 Security
 
 - **0 npm audit vulnerabilities**
-- **Dashboard login + fail-closed auth**: admins sign in with a token; the server issues a short-lived HMAC-signed `HttpOnly`, `SameSite=Strict` cookie. All `/api/*` routes (except the public podcast/STIX/MISP endpoints) and `/` require authentication in production. If no token is configured they return `401` / redirect to the login page instead of opening up.
+- **User accounts + dashboard login**: create users with `npm run users -- add --username <name> --email <email> --role <admin|analyst|auditor>`. Passwords are hashed with scrypt; five failed attempts lock an account for 15 minutes. Roles are re-checked from SQLite on every request, so disabling a user or changing a role takes effect immediately. The last active admin cannot be demoted, disabled, or deleted. A legacy access token remains available for API clients and bootstrap/recovery.
 - **Session secret**: set `SESSION_SECRET` to keep cookies valid across token rotation; otherwise the admin token is used as the signing key.
 - **Fake-data guard**: sample IPs, PoCs, detection rules, and threat-map nodes are only generated when `DEMO_MODE=true`.
 - **SSRF Prevention**: Internal IP blocking (`127.0.0.1`, `169.254.169.254`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, IPv6 loopback/ULA/link-local) including DNS-resolution checks at fetch time.

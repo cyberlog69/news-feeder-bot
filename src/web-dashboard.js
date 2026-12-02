@@ -21,18 +21,23 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 
 const { createRateLimiter, identifyToken, hasConfiguredTokens } = require('./security-guard');
 const { recordAuditEvent } = require('./audit-logger');
-const { isAuthorized, isTokenValid, requestRole } = require('./dashboard/auth');
+const { isAuthorized, isTokenValid, requestIdentity } = require('./dashboard/auth');
 const { getLatestLog, readBody } = require('./dashboard/http');
 const { buildHtml, buildLoginHtml } = require('./dashboard/html');
 const { createSession, sessionCookie, clearSessionCookie } = require('./session');
+const { authenticateUser, hasUsers } = require('./users');
 const { handleMediaRoutes } = require('./dashboard/routes/media');
 const { handleExposedIpRoutes } = require('./dashboard/routes/exposed-ips');
 const { handleSourceRoutes } = require('./dashboard/routes/sources');
 const { handleThreatRoutes } = require('./dashboard/routes/threat');
 const { handleIntelRoutes } = require('./dashboard/routes/intel');
 const { handleSyndicationRoutes } = require('./dashboard/routes/syndication');
+const { handleUserRoutes } = require('./dashboard/routes/users');
 
-const AUTH_REQUIRED = hasConfiguredTokens();
+/** Authentication is available if a legacy token or at least one user exists. */
+function authEnabled() {
+  return hasConfiguredTokens() || hasUsers();
+}
 
 /** Sanitize a post-login redirect target. */
 function safeNext(value) {
@@ -122,7 +127,9 @@ function startDashboard(pipeline, port = 3000, startTime = Date.now(), onTrigger
       const html = buildLoginHtml({
         error: query.error || '',
         next: safeNext(query.next),
-        configured: AUTH_REQUIRED
+        configured: authEnabled(),
+        hasUsers: hasUsers(),
+        tokenEnabled: hasConfiguredTokens()
       });
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
@@ -138,23 +145,43 @@ function startDashboard(pipeline, port = 3000, startTime = Date.now(), onTrigger
     if (url === '/login' && req.method === 'POST') {
       const body = await readBody(req, 4096);
       const params = new URLSearchParams(body);
-      const token = params.get('token') || '';
+      const identifier = String(params.get('identifier') || '').trim();
+      const password = String(params.get('password') || '');
+      const token = String(params.get('token') || '').trim();
       const next = safeNext(params.get('next'));
-      const role = identifyToken(token);
 
-      if (!role) {
+      let identity = null;
+      let method = 'password';
+
+      if (identifier && password) {
+        const user = await authenticateUser(identifier, password);
+        if (user) {
+          identity = { role: user.role, userId: user.id, username: user.username };
+        }
+      } else if (token) {
+        method = 'token';
+        const role = identifyToken(token);
+        if (role) identity = { role, username: 'token' };
+      }
+
+      if (!identity) {
         recordAuditEvent({
           type: 'AUTH_FAILURE',
           name: 'Dashboard login failed',
           severity: 'high',
           actor: 'unknown',
-          details: `IP=${clientIp}`,
+          details: `Method=${method} IP=${clientIp}`,
           ip: clientIp
         });
+        const configured = authEnabled();
         const html = buildLoginHtml({
-          error: AUTH_REQUIRED ? 'Invalid token.' : 'Authentication is not configured. Set ADMIN_TOKEN and restart.',
+          error: configured
+            ? 'Invalid username/email or password.'
+            : 'Authentication is not configured. Create a user with: node scripts/manage-users.js add',
           next,
-          configured: AUTH_REQUIRED
+          configured,
+          hasUsers: hasUsers(),
+          tokenEnabled: hasConfiguredTokens()
         });
         res.writeHead(401, {
           'Content-Type': 'text/html; charset=utf-8',
@@ -167,7 +194,7 @@ function startDashboard(pipeline, port = 3000, startTime = Date.now(), onTrigger
         return;
       }
 
-      const session = createSession(role);
+      const session = createSession(identity);
       if (!session) {
         res.writeHead(500, { 'Content-Type': 'application/json', ...secureHeaders() });
         res.end(JSON.stringify({ error: 'Session signing is not configured.' }));
@@ -178,8 +205,8 @@ function startDashboard(pipeline, port = 3000, startTime = Date.now(), onTrigger
         type: 'AUTH_SUCCESS',
         name: 'Dashboard login succeeded',
         severity: 'low',
-        actor: role,
-        details: `IP=${clientIp}`,
+        actor: identity.username || identity.role,
+        details: `Method=${method} IP=${clientIp}`,
         ip: clientIp
       });
 
@@ -221,6 +248,7 @@ function startDashboard(pipeline, port = 3000, startTime = Date.now(), onTrigger
 
     // ── Extracted route groups ──────────────────────────────────────────
     const routeContext = { req, res, url, query, pipeline, startTime, secureHeaders, clientIp };
+    if (await handleUserRoutes(routeContext)) return;
     if (await handleIntelRoutes(routeContext)) return;
     if (await handleSyndicationRoutes(routeContext)) return;
     if (await handleThreatRoutes(routeContext)) return;
@@ -414,9 +442,11 @@ function startDashboard(pipeline, port = 3000, startTime = Date.now(), onTrigger
         const stats          = pipeline.getStats();
         const recentArticles = pipeline.getRecentArticles(20);
         const logLines       = getLatestLog(80);
+        const identity       = requestIdentity(req);
         const html           = buildHtml(stats, recentArticles, logLines, startTime, {
-          authRequired: AUTH_REQUIRED,
-          role: requestRole(req)
+          authRequired: authEnabled(),
+          role: identity ? identity.role : null,
+          username: identity ? identity.username : null
         });
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',

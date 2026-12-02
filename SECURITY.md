@@ -1,6 +1,6 @@
 # Security Policy
 
-This document covers the security model, supported versions, reporting process, and deployment hardening guidance for **News Feeder Bot v3.18.0+**.
+This document covers the security model, supported versions, reporting process, and deployment hardening guidance for **News Feeder Bot v3.19.0+**.
 
 ---
 
@@ -10,8 +10,8 @@ Only the latest release line receives security fixes. Older releases are unsuppo
 
 | Version | Supported |
 |---|---|
-| `3.18.x` | :white_check_mark: |
-| `< 3.18` | :x: |
+| `3.19.x` | :white_check_mark: |
+| `< 3.19` | :x: |
 
 Runtime requirement: **Node.js >= 22.13.0** (built-in `node:sqlite` is unflagged from that version).
 
@@ -54,11 +54,13 @@ Do not access, modify, or exfiltrate data that is not yours, and do not run deni
 
 ---
 
-## Security Model (v3.18.0)
+## Security Model (v3.19.0)
 
 ### Authentication and authorization
 
-- **Dashboard login** accepts a configured `ADMIN_TOKEN`, `ANALYST_TOKEN`, or `AUDITOR_TOKEN`. A successful login issues a short-lived (12-hour) HMAC-signed `HttpOnly`, `SameSite=Strict` cookie, marked `Secure` and prefixed `__Host-` when `NODE_ENV=production`.
+- **User accounts:** dashboard users are stored in SQLite with a username, email, role, active flag, and scrypt password hash. Passwords are never stored or logged in plaintext. Five failed attempts lock an account for 15 minutes. Roles are re-read from the database on every request, so disabling a user or changing a role takes effect immediately. The last active administrator cannot be demoted, disabled, or deleted.
+- **Legacy tokens:** `ADMIN_TOKEN`, `ANALYST_TOKEN`, and `AUDITOR_TOKEN` remain supported for API clients and bootstrap/recovery. They are not required for human login once users exist.
+- **Dashboard login** accepts username/email + password, or a legacy token. A successful login issues a short-lived (12-hour) HMAC-signed `HttpOnly`, `SameSite=Strict` cookie, marked `Secure` and prefixed `__Host-` when `NODE_ENV=production`.
 - **Role hierarchy:** `admin` > `analyst` > `auditor`.
   - `admin`: full access, including `/trigger`, source management, subscriptions, DB backup, SIEM push, and threat sync.
   - `analyst`: console, read APIs, watchlist and source management.
@@ -116,7 +118,8 @@ The provided Dockerfile:
 ## Deployment Hardening Checklist
 
 - [ ] Set `NODE_ENV=production`.
-- [ ] Set a long random `ADMIN_TOKEN`; optionally set `ANALYST_TOKEN` and `AUDITOR_TOKEN`.
+- [ ] Create an admin user: `npm run users -- add --username admin --email you@example.com --role admin`.
+- [ ] Optionally keep a long random `ADMIN_TOKEN` for API clients/bootstrap; set `ANALYST_TOKEN` / `AUDITOR_TOKEN` if needed.
 - [ ] Set a distinct `SESSION_SECRET`.
 - [ ] Serve the dashboard over **HTTPS** (secure cookies will not work over plain HTTP).
 - [ ] Set `PUBLIC_BASE_URL` and enable `TRUST_PROXY=true` only behind a trusted proxy.
@@ -138,7 +141,7 @@ The provided Dockerfile:
 - **Prompt injection is mitigated, not eliminated.** Article content is treated as untrusted data in summarization/RAG prompts, but a malicious feed can still influence model output.
 - **Google TTS is an unofficial endpoint.** Use `TTS_PROVIDER=openai` or `elevenlabs` for a supported API, or `none` to disable audio.
 - **Exposed-IP scanning is experimental** and depends on operator-supplied seed addresses.
-- **Dashboard authentication is token-based**, not a per-user account database. For multi-user or internet-facing deployments, place the console behind an identity-aware proxy (Google IAP, Cloudflare Access, oauth2-proxy, etc.).
+- **Dashboard authentication supports local accounts**, but there is no self-service password reset or email delivery. Admins reset passwords from the Users panel or CLI. For multi-user or internet-facing deployments, place the console behind an identity-aware proxy (Google IAP, Cloudflare Access, oauth2-proxy, etc.) and consider SSO/MFA.
 - Public endpoints such as `/health`, syndication feeds, TAXII, STIX, and podcast audio are intentionally unauthenticated. Do not put sensitive data in them.
 - **Set `PUBLIC_BASE_URL`.** Without it, public feed/alert links are derived from the request `Host` header. The value is validated but can still be spoofed by a direct client; a fixed public URL avoids host-header poisoning.
 - **DNS-rebinding window:** feed URLs are validated by resolving DNS before fetch, but Node's fetch resolves the hostname again when connecting. A hostile DNS server could theoretically change the answer between checks. Egress filtering is the mitigation.

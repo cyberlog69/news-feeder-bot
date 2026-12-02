@@ -87,7 +87,13 @@ function validateEnv() {
   }
 
   if (process.env.NODE_ENV === 'production' && !adminToken) {
-    warnings.push('No ADMIN_TOKEN configured in production — the dashboard and admin APIs will fail closed.');
+    let usersExist = false;
+    try {
+      usersExist = require('./db').hasUsers();
+    } catch {}
+    if (!usersExist) {
+      warnings.push('No ADMIN_TOKEN and no dashboard users — the dashboard will fail closed until an admin account is created.');
+    }
   }
 
   if (!process.env.PUBLIC_BASE_URL) {

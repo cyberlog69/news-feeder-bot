@@ -131,6 +131,20 @@ function initDb() {
         updated_at TEXT
       );
 
+      CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'analyst',
+        active INTEGER NOT NULL DEFAULT 1,
+        failed_attempts INTEGER NOT NULL DEFAULT 0,
+        locked_until TEXT,
+        created_at TEXT,
+        updated_at TEXT,
+        last_login_at TEXT
+      );
+
       CREATE TABLE IF NOT EXISTS podcast_episodes (
         episode_id TEXT PRIMARY KEY,
         title TEXT,
@@ -699,6 +713,112 @@ function removeWatchlistKeyword(keyword) {
   stmt.run(String(keyword).toLowerCase().trim());
 }
 
+// ── User Accounts ─────────────────────────────────────────────────────────────
+
+function hasUsers() {
+  const database = initDb();
+  return Number(database.prepare('SELECT COUNT(*) as c FROM users').get()?.c || 0) > 0;
+}
+
+function getUserByIdentifier(identifier) {
+  const key = String(identifier || '').trim();
+  if (!key) return null;
+  const database = initDb();
+  return database.prepare(
+    'SELECT * FROM users WHERE username = ? OR email = ? LIMIT 1'
+  ).get(key, key) || null;
+}
+
+function getUserById(id) {
+  const database = initDb();
+  const row = database.prepare(
+    `SELECT id, username, email, role, active, failed_attempts as failedAttempts,
+            locked_until as lockedUntil, created_at as createdAt,
+            updated_at as updatedAt, last_login_at as lastLoginAt
+     FROM users WHERE id = ?`
+  ).get(Number(id));
+  return row || null;
+}
+
+function listUsers() {
+  const database = initDb();
+  return database.prepare(
+    `SELECT id, username, email, role, active, failed_attempts as failedAttempts,
+            locked_until as lockedUntil, created_at as createdAt,
+            updated_at as updatedAt, last_login_at as lastLoginAt
+     FROM users ORDER BY created_at ASC`
+  ).all();
+}
+
+function createUserRecord({ username, email, passwordHash, role = 'analyst' }) {
+  const database = initDb();
+  const now = new Date().toISOString();
+  const result = database.prepare(
+    `INSERT INTO users (username, email, password_hash, role, active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 1, ?, ?)`
+  ).run(
+    String(username).trim(),
+    String(email).trim(),
+    String(passwordHash),
+    String(role),
+    now,
+    now
+  );
+  return Number(result.lastInsertRowid);
+}
+
+function updateUserRole(id, role) {
+  const database = initDb();
+  return database.prepare(
+    'UPDATE users SET role = ?, updated_at = ? WHERE id = ?'
+  ).run(String(role), new Date().toISOString(), Number(id)).changes;
+}
+
+function setUserActive(id, active) {
+  const database = initDb();
+  return database.prepare(
+    'UPDATE users SET active = ?, updated_at = ? WHERE id = ?'
+  ).run(active ? 1 : 0, new Date().toISOString(), Number(id)).changes;
+}
+
+function setUserPasswordHash(id, passwordHash) {
+  const database = initDb();
+  return database.prepare(
+    'UPDATE users SET password_hash = ?, failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE id = ?'
+  ).run(String(passwordHash), new Date().toISOString(), Number(id)).changes;
+}
+
+function deleteUserRecord(id) {
+  const database = initDb();
+  return database.prepare('DELETE FROM users WHERE id = ?').run(Number(id)).changes;
+}
+
+function recordLoginSuccess(id) {
+  const database = initDb();
+  const now = new Date().toISOString();
+  database.prepare(
+    `UPDATE users
+     SET failed_attempts = 0, locked_until = NULL, last_login_at = ?, updated_at = ?
+     WHERE id = ?`
+  ).run(now, now, Number(id));
+}
+
+function recordLoginFailure(id, failedAttempts, lockedUntil = null) {
+  const database = initDb();
+  database.prepare(
+    `UPDATE users
+     SET failed_attempts = ?, locked_until = ?, updated_at = ?
+     WHERE id = ?`
+  ).run(Number(failedAttempts), lockedUntil, new Date().toISOString(), Number(id));
+}
+
+function countActiveAdmins() {
+  const database = initDb();
+  return Number(database.prepare(
+    "SELECT COUNT(*) as c FROM users WHERE role = 'admin' AND active = 1"
+  ).get()?.c || 0);
+}
+
 // ── Runtime State (survives restarts) ─────────────────────────────────────────
 
 function getRuntimeState(key) {
@@ -1031,5 +1151,17 @@ module.exports = {
   isDemoMode,
   getRuntimeState,
   setRuntimeState,
-  deleteRuntimeState
+  deleteRuntimeState,
+  hasUsers,
+  getUserByIdentifier,
+  getUserById,
+  listUsers,
+  createUserRecord,
+  updateUserRole,
+  setUserActive,
+  setUserPasswordHash,
+  deleteUserRecord,
+  recordLoginSuccess,
+  recordLoginFailure,
+  countActiveAdmins
 };

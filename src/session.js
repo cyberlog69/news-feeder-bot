@@ -34,17 +34,21 @@ function safeEqual(a, b) {
 }
 
 /**
- * Create a signed session value for a role.
- * @param {'admin'|'analyst'|'auditor'} role
+ * Create a signed session value.
+ * Accepts either a role string (legacy) or { role, userId, username }.
+ * @param {string|{role:string,userId?:number,username?:string}} identity
  * @param {number} [ttlSeconds]
  * @returns {string|null} null when no session secret is available
  */
-function createSession(role, ttlSeconds = DEFAULT_TTL_SECONDS) {
+function createSession(identity, ttlSeconds = DEFAULT_TTL_SECONDS) {
   const secret = getSecret();
-  if (!secret || !role) return null;
+  const data = typeof identity === 'string' ? { role: identity } : (identity || {});
+  if (!secret || !data.role) return null;
 
   const payload = Buffer.from(JSON.stringify({
-    role,
+    role: data.role,
+    uid: data.userId ?? null,
+    name: data.username || null,
     exp: Math.floor(Date.now() / 1000) + ttlSeconds
   })).toString('base64url');
 
@@ -52,11 +56,11 @@ function createSession(role, ttlSeconds = DEFAULT_TTL_SECONDS) {
 }
 
 /**
- * Verify a signed session value and return its role.
+ * Verify a signed session value and return identity data.
  * @param {string} value
- * @returns {'admin'|'analyst'|'auditor'|null}
+ * @returns {{role:string,userId:number|null,username:string|null}|null}
  */
-function verifySession(value) {
+function verifySessionData(value) {
   const secret = getSecret();
   if (!secret || !value) return null;
 
@@ -71,10 +75,21 @@ function verifySession(value) {
     if (!data || !data.role || !data.exp) return null;
     if (Number(data.exp) < Math.floor(Date.now() / 1000)) return null;
     if (!['admin', 'analyst', 'auditor'].includes(data.role)) return null;
-    return data.role;
+
+    return {
+      role: data.role,
+      userId: data.uid != null ? Number(data.uid) : null,
+      username: data.name ? String(data.name).slice(0, 64) : null
+    };
   } catch {
     return null;
   }
+}
+
+/** Verify a signed session value and return only its role (legacy helper). */
+function verifySession(value) {
+  const data = verifySessionData(value);
+  return data ? data.role : null;
 }
 
 /** Parse a Cookie header into a plain object. */
@@ -128,6 +143,7 @@ module.exports = {
   DEFAULT_TTL_SECONDS,
   createSession,
   verifySession,
+  verifySessionData,
   parseCookies,
   sessionCookie,
   clearSessionCookie

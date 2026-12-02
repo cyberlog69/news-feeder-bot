@@ -7,6 +7,7 @@ const {
   getCookieName,
   createSession,
   verifySession,
+  verifySessionData,
   parseCookies,
   sessionCookie,
   clearSessionCookie
@@ -26,6 +27,10 @@ test('session - signs, verifies and rejects tampered/expired values', () => {
     assert.equal(verifySession(tampered), null);
     assert.equal(verifySession('garbage'), null);
     assert.equal(verifySession(''), null);
+
+    const identity = createSession({ role: 'analyst', userId: 7, username: 'alice' }, 60);
+    assert.equal(verifySession(identity), 'analyst');
+    assert.deepEqual(verifySessionData(identity), { role: 'analyst', userId: 7, username: 'alice' });
 
     const expired = createSession('analyst', -10);
     assert.equal(verifySession(expired), null);

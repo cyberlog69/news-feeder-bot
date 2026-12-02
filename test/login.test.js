@@ -8,6 +8,7 @@ process.env.SESSION_SECRET = 'unit-test-session-secret';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { startDashboard } = require('../src/web-dashboard');
+const { createUser } = require('../src/users');
 
 test('Dashboard login - protects the console and read-only APIs, accepts a signed cookie', async () => {
   const mockPipeline = {
@@ -60,7 +61,7 @@ test('Dashboard login - protects the console and read-only APIs, accepts a signe
     res = await fetch(`${base}/`, { headers: { cookie } });
     assert.equal(res.status, 200);
     const html = await res.text();
-    assert.ok(html.includes('Signed in as admin'));
+    assert.ok(html.includes('Signed in as token (admin)'));
 
     res = await fetch(`${base}/api/articles`, { headers: { cookie } });
     assert.equal(res.status, 200);
@@ -78,6 +79,104 @@ test('Dashboard login - protects the console and read-only APIs, accepts a signe
     res = await fetch(`${base}/logout`, { redirect: 'manual' });
     assert.equal(res.status, 302);
     assert.match(res.headers.get('set-cookie') || '', /Max-Age=0/);
+  } finally {
+    server.close();
+  }
+});
+
+test('Dashboard login - username/email + password and role privileges', async () => {
+  await createUser({
+    username: 'analyst1',
+    email: 'analyst1@example.com',
+    password: 'AnalystPass123',
+    role: 'analyst'
+  });
+
+  const mockPipeline = {
+    getStats: () => ({ totalSent: 3 }),
+    getRecentArticles: () => [],
+    config: { sources: [] },
+    isRunning: false
+  };
+
+  const server = startDashboard(mockPipeline, 0);
+  await new Promise((resolve) => server.on('listening', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    // Username + password login.
+    let res = await fetch(`${base}/login`, {
+      method: 'POST',
+      body: new URLSearchParams({ identifier: 'analyst1', password: 'AnalystPass123', next: '/' }),
+      redirect: 'manual'
+    });
+    assert.equal(res.status, 302);
+    let cookie = (res.headers.get('set-cookie') || '').split(';')[0];
+
+    res = await fetch(`${base}/`, { headers: { cookie } });
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes('Signed in as analyst1 (analyst)'));
+
+    // Analyst can read, but cannot manage users.
+    res = await fetch(`${base}/api/articles`, { headers: { cookie } });
+    assert.equal(res.status, 200);
+    res = await fetch(`${base}/api/users`, { headers: { cookie } });
+    assert.equal(res.status, 401);
+
+    // Email login works too.
+    res = await fetch(`${base}/login`, {
+      method: 'POST',
+      body: new URLSearchParams({ identifier: 'analyst1@example.com', password: 'AnalystPass123', next: '/' }),
+      redirect: 'manual'
+    });
+    assert.equal(res.status, 302);
+
+    // Wrong password is rejected.
+    res = await fetch(`${base}/login`, {
+      method: 'POST',
+      body: new URLSearchParams({ identifier: 'analyst1', password: 'WrongPassword123', next: '/' }),
+      redirect: 'manual'
+    });
+    assert.equal(res.status, 401);
+
+    // Admin token can create an auditor account.
+    res = await fetch(`${base}/login`, {
+      method: 'POST',
+      body: new URLSearchParams({ token: 'unit-test-admin-token', next: '/' }),
+      redirect: 'manual'
+    });
+    const adminCookie = (res.headers.get('set-cookie') || '').split(';')[0];
+
+    res = await fetch(`${base}/api/users`, {
+      method: 'POST',
+      headers: { cookie: adminCookie, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        username: 'auditor1',
+        email: 'auditor1@example.com',
+        password: 'AuditorPass123',
+        role: 'auditor'
+      })
+    });
+    assert.equal(res.status, 201);
+
+    res = await fetch(`${base}/api/users`, { headers: { cookie: adminCookie } });
+    assert.equal(res.status, 200);
+    const users = await res.json();
+    assert.ok(users.users.some((u) => u.username === 'auditor1'));
+    assert.equal(JSON.stringify(users).includes('password_hash'), false);
+
+    // Auditor can read audit logs but not manage users.
+    res = await fetch(`${base}/login`, {
+      method: 'POST',
+      body: new URLSearchParams({ identifier: 'auditor1', password: 'AuditorPass123', next: '/' }),
+      redirect: 'manual'
+    });
+    const auditorCookie = (res.headers.get('set-cookie') || '').split(';')[0];
+    res = await fetch(`${base}/api/audit-log`, { headers: { cookie: auditorCookie } });
+    assert.equal(res.status, 200);
+    res = await fetch(`${base}/api/users`, { headers: { cookie: auditorCookie } });
+    assert.equal(res.status, 401);
   } finally {
     server.close();
   }

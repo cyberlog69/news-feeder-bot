@@ -18,7 +18,7 @@ function buildHtml(stats, recentArticles, logLines, startTime, options = {}) {
     : `${Math.floor(uptime / 3600)}h ${Math.floor((uptime % 3600) / 60)}m`;
 
   const version = getVersion();
-  const { authRequired = false, role = null } = options;
+  const { authRequired = false, role = null, username = null } = options;
 
   const articleRows = recentArticles.map((a) => `
     <tr>
@@ -118,7 +118,7 @@ function buildHtml(stats, recentArticles, logLines, startTime, options = {}) {
     <h1>News Feeder Bot v${escHtml(version)}</h1>
     <span class="badge ${IS_PROD ? 'prod' : ''}">● ${IS_PROD ? 'PRODUCTION' : 'LOCAL'}</span>
     <span style="margin-left:auto;color:var(--muted);font-size:12px">
-      ${role ? `Signed in as ${escHtml(role)} · <a href="/logout" style="color:var(--blue)">Sign out</a> · ` : ''}Auto-refresh: 30s
+      ${role ? `Signed in as ${escHtml(username || role)} (${escHtml(role)}) · <a href="/logout" style="color:var(--blue)">Sign out</a> · ` : ''}Auto-refresh: 30s
     </span>
   </header>
 
@@ -230,6 +230,29 @@ function buildHtml(stats, recentArticles, logLines, startTime, options = {}) {
       <div id="watchlistTagsBox" style="display:flex;gap:8px;flex-wrap:wrap;"><div class="log-info">Loading watchlist…</div></div>
     </div>
   </section>
+
+  ${role === 'admin' ? `
+  <!-- User Accounts (admin only) -->
+  <section>
+    <h2>👥 User Accounts</h2>
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px;">
+      <p style="color:var(--muted);font-size:12px;margin-bottom:12px;">
+        Create dashboard users and assign privileges. Passwords are hashed with scrypt; five failed attempts lock an account for 15 minutes.
+      </p>
+      <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;align-items:center;">
+        <input id="newUsername" class="search-input" placeholder="username" style="max-width:160px;" autocomplete="off">
+        <input id="newEmail" class="search-input" placeholder="user@example.com" style="max-width:220px;" autocomplete="off">
+        <input id="newUserPassword" class="search-input" type="password" placeholder="password (min 12 chars)" style="max-width:200px;" autocomplete="new-password">
+        <select id="newUserRole" class="search-input" style="max-width:140px;">
+          <option value="analyst">Analyst</option>
+          <option value="admin">Admin</option>
+          <option value="auditor">Auditor</option>
+        </select>
+        <button class="btn btn-run" onclick="createUserAccount()">+ Create User</button>
+      </div>
+      <div id="usersBox"><div class="log-info">Loading users…</div></div>
+    </div>
+  </section>` : ''}
 
   <!-- Exposed IPs & WAN Intelligence Panel -->
   <section id="exposed-ip-section">
@@ -805,11 +828,131 @@ function buildHtml(stats, recentArticles, logLines, startTime, options = {}) {
       loadWatchlist();
     }
 
+    async function loadUsers() {
+      var box = document.getElementById('usersBox');
+      if (!box) return;
+      try {
+        var res = await fetch('/api/users', { headers: authHeaders() });
+        var data = await res.json();
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        var users = data.users || [];
+        box.innerHTML = users.length ? (
+          '<table><thead><tr><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th><th>Actions</th></tr></thead><tbody>' +
+          users.map(function(u) {
+            var roles = ['admin','analyst','auditor'].map(function(r) {
+              return '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + r + '</option>';
+            }).join('');
+            return '<tr>' +
+              '<td><b>' + esc(u.username) + '</b></td>' +
+              '<td>' + esc(u.email) + '</td>' +
+              '<td><select class="search-input" style="padding:4px 8px;font-size:12px" onchange="updateUserRole(' + Number(u.id) + ',this.value)">' + roles + '</select></td>' +
+              '<td>' + (u.active ? '<span style="color:var(--green)">Active</span>' : '<span style="color:var(--red)">Disabled</span>') + '</td>' +
+              '<td style="font-size:11px">' + (u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : '—') + '</td>' +
+              '<td style="white-space:nowrap">' +
+                '<button class="btn" style="font-size:11px;padding:4px 8px" onclick="toggleUserActive(' + Number(u.id) + ',' + (u.active ? 'false' : 'true') + ')">' + (u.active ? 'Disable' : 'Enable') + '</button> ' +
+                '<button class="btn" style="font-size:11px;padding:4px 8px" onclick="resetUserPassword(' + Number(u.id) + ')">Reset password</button> ' +
+                '<button class="btn" style="font-size:11px;padding:4px 8px;color:var(--red)" onclick="deleteUserAccount(' + Number(u.id) + ')">Delete</button>' +
+              '</td></tr>';
+          }).join('') + '</tbody></table>'
+        ) : '<div class="log-info">No users yet.</div>';
+      } catch (e) {
+        box.innerHTML = '<div class="log-error">Could not load users: ' + esc(e.message) + '</div>';
+      }
+    }
+
+    async function createUserAccount() {
+      var username = document.getElementById('newUsername').value.trim();
+      var email = document.getElementById('newEmail').value.trim();
+      var password = document.getElementById('newUserPassword').value;
+      var role = document.getElementById('newUserRole').value;
+      if (!username || !email || !password) { alert('Username, email, and password are required.'); return; }
+      try {
+        var res = await fetch('/api/users', {
+          method: 'POST',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ username: username, email: email, password: password, role: role })
+        });
+        var data = await res.json();
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        document.getElementById('newUsername').value = '';
+        document.getElementById('newEmail').value = '';
+        document.getElementById('newUserPassword').value = '';
+        loadUsers();
+      } catch (e) {
+        alert('Could not create user: ' + e.message);
+      }
+    }
+
+    async function updateUserRole(id, role) {
+      try {
+        var res = await fetch('/api/users/' + id, {
+          method: 'PATCH',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ role: role })
+        });
+        var data = await res.json();
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        loadUsers();
+      } catch (e) {
+        alert('Could not update role: ' + e.message);
+        loadUsers();
+      }
+    }
+
+    async function toggleUserActive(id, active) {
+      try {
+        var res = await fetch('/api/users/' + id, {
+          method: 'PATCH',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ active: active })
+        });
+        var data = await res.json();
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        loadUsers();
+      } catch (e) {
+        alert('Could not update user: ' + e.message);
+        loadUsers();
+      }
+    }
+
+    async function resetUserPassword(id) {
+      var password = prompt('New password (minimum 12 characters):');
+      if (!password) return;
+      try {
+        var res = await fetch('/api/users/' + id, {
+          method: 'PATCH',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ password: password })
+        });
+        var data = await res.json();
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        alert('Password updated.');
+      } catch (e) {
+        alert('Could not update password: ' + e.message);
+      }
+    }
+
+    async function deleteUserAccount(id) {
+      if (!confirm('Delete this user? This cannot be undone.')) return;
+      try {
+        var res = await fetch('/api/users/' + id, {
+          method: 'DELETE',
+          headers: authHeaders()
+        });
+        var data = await res.json();
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        loadUsers();
+      } catch (e) {
+        alert('Could not delete user: ' + e.message);
+      }
+    }
+
     loadThreatMap();
     loadDetectionRules();
     loadPocRadar();
     loadPodcast();
     loadWatchlist();
+    loadUsers();
 
     // ── Exposed IPs & WAN Intelligence ──────────────────────────────────
     var __exposedIpData = [];
@@ -1100,8 +1243,57 @@ function escHtml(str) {
 }
 
 /** Minimal login page used when dashboard tokens are configured. */
-function buildLoginHtml({ error = '', next = '/', configured = true } = {}) {
+function buildLoginHtml({ error = '', next = '/', hasUsers = false, tokenEnabled = false } = {}) {
   const safeNext = /^\/(?!\/)/.test(String(next || '/')) ? String(next) : '/';
+  const hiddenNext = `<input type="hidden" name="next" value="${escHtml(safeNext)}">`;
+
+  const userForm = `
+  <form method="post" action="/login">
+    <h1>📰 News Feeder Bot</h1>
+    <p>Sign in with your username or email.</p>
+    ${error ? `<div class="error">${escHtml(error)}</div>` : ''}
+    <label for="identifier">Username or email</label>
+    <input id="identifier" name="identifier" type="text" autocomplete="username" autofocus required>
+    <div style="height:12px"></div>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    ${hiddenNext}
+    <button type="submit">Sign in</button>
+  </form>`;
+
+  const tokenForm = `
+  <form method="post" action="/login">
+    <h1>📰 News Feeder Bot</h1>
+    <p>Use a legacy access token (API/bootstrap).</p>
+    ${error ? `<div class="error">${escHtml(error)}</div>` : ''}
+    <label for="token">Access token</label>
+    <input id="token" name="token" type="password" autocomplete="off" required>
+    ${hiddenNext}
+    <button type="submit">Sign in with token</button>
+  </form>`;
+
+  const noAuth = `
+  <form>
+    <h1>📰 News Feeder Bot</h1>
+    <p>No authentication is configured. Create the first administrator from the server:</p>
+    <p><code>node scripts/manage-users.js add --username admin --email you@example.com --role admin</code></p>
+    <p>Alternatively set <code>ADMIN_TOKEN</code> in the environment and restart the bot.</p>
+  </form>`;
+
+  let body;
+  if (hasUsers) {
+    body = userForm + (tokenEnabled
+      ? `<details style="width:min(420px,92vw);margin-top:14px;color:var(--muted);font-size:12px">
+           <summary style="cursor:pointer">Use an access token instead</summary>
+           <div style="margin-top:10px">${tokenForm}</div>
+         </details>`
+      : '');
+  } else if (tokenEnabled) {
+    body = tokenForm + `<p style="width:min(420px,92vw);color:var(--muted);font-size:12px;text-align:center">No users yet. Create one with <code>node scripts/manage-users.js add --username admin --email you@example.com --role admin</code>.</p>`;
+  } else {
+    body = noAuth;
+  }
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1111,7 +1303,7 @@ function buildLoginHtml({ error = '', next = '/', configured = true } = {}) {
   <style>
     :root{--bg:#0f0f13;--surface:#1a1a24;--border:#2d2d40;--text:#e0e0e0;--muted:#9ca3af;--accent:#818cf8;--red:#f87171}
     *{box-sizing:border-box}
-    body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif}
+    body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;padding:20px}
     form{width:min(420px,92vw);background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:28px}
     h1{font-size:20px;color:var(--accent);margin:0 0 6px}
     p{color:var(--muted);font-size:13px;line-height:1.5;margin:0 0 18px}
@@ -1119,22 +1311,11 @@ function buildLoginHtml({ error = '', next = '/', configured = true } = {}) {
     input{width:100%;padding:10px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:14px}
     button{width:100%;margin-top:16px;padding:10px;border:0;border-radius:6px;background:var(--accent);color:#fff;font-weight:700;cursor:pointer}
     .error{background:#3f1d1d;border:1px solid var(--red);color:#fecaca;padding:10px;border-radius:6px;font-size:13px;margin-bottom:14px}
-    code{background:var(--bg);padding:2px 5px;border-radius:4px;color:var(--accent)}
+    code{background:var(--bg);padding:2px 5px;border-radius:4px;color:var(--accent);word-break:break-all}
   </style>
 </head>
 <body>
-  <form method="post" action="/login">
-    <h1>📰 News Feeder Bot</h1>
-    <p>${configured
-      ? 'Enter your dashboard token to access the SOC console and read-only APIs.'
-      : 'No token is configured. Set <code>ADMIN_TOKEN</code> (or <code>DASHBOARD_TOKEN</code>) in the environment, then restart the bot.'}</p>
-    ${error ? `<div class="error">${escHtml(error)}</div>` : ''}
-    ${configured ? `
-    <label for="token">Access token</label>
-    <input id="token" name="token" type="password" autocomplete="current-password" autofocus required>
-    <input type="hidden" name="next" value="${escHtml(safeNext)}">
-    <button type="submit">Sign in</button>` : ''}
-  </form>
+  ${body}
 </body>
 </html>`;
 }
