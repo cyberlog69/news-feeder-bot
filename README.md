@@ -1,9 +1,9 @@
 <div align="center">
 
-# 📰 News Feeder Bot v3.19.0
+# 📰 News Feeder Bot v3.20.0
 
 ### Autonomous Cybersecurity & Tech Intelligence Platform — Delivered Across 9 Platforms
-#### Threat Intel (CVE/EPSS/IOC/MITRE) · Sigma/YARA & Sentinel KQL · STIX/TAXII 2.1 · TTS Cyber Podcast · 3D Threat Globe · 0 Audit Vulnerabilities
+#### Threat Intel (CVE/EPSS/IOC/MITRE) · Sigma/YARA & Sentinel KQL · STIX/TAXII 2.1 · 3D Threat Globe · 0 Audit Vulnerabilities
 
 [![CI](https://github.com/cyberlog69/news-feeder-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/cyberlog69/news-feeder-bot/actions)
 [![Security](https://img.shields.io/badge/npm%20audit-0%20vulnerabilities-brightgreen)](https://npmjs.com)
@@ -17,13 +17,12 @@
 
 ## 📌 Table of Contents
 
-- [What's New in v3.19.0](#-whats-new-in-v3190)
+- [What's New in v3.20.0](#-whats-new-in-v3200)
 - [Features](#-features)
 - [Supported Delivery Channels](#-supported-delivery-channels)
 - [Quick Start](#-quick-start)
 - [SIEM & SOAR Rule Transpiler & Push API](#-siem--soar-rule-transpiler)
 - [STIX 2.1 & TAXII 2.1 Threat Sharing](#-stix-21--taxii-21-threat-sharing)
-- [Daily Cyber Threat Podcast & Audio Stream](#-daily-cyber-threat-podcast--rss-feed)
 - [Granular Source Reputation & Adaptive Scorer](#-granular-source-reputation)
 - [AI Sigma & YARA Detection Rule Generator](#-ai-sigma--yara-rule-generator)
 - [Real-Time Exploit PoC Radar](#-real-time-exploit-poc-radar)
@@ -39,17 +38,18 @@
 
 ---
 
-## 🆕 What's New in v3.19.0
+## 🆕 What's New in v3.20.0
 
 | Module | Details |
 |---|---|
+| 🧹 **Podcast Removed** | The daily podcast briefing is gone: generator, RSS/XSL feed, audio streaming routes, scheduled generation, and dashboard player were removed. TTS voice summaries for Telegram remain available. |
 | 👥 **User Accounts & Roles** | Replace long-token human login with username/email + password accounts. Passwords use scrypt, five failures lock an account for 15 minutes, roles are re-checked per request, and the last admin is protected. Includes a CLI (`npm run users`) and an admin-only Users panel/API. |
-| 🔐 **Dashboard Login & RBAC** | Token login issues a short-lived HMAC-signed `HttpOnly`, `SameSite=Strict` cookie. `/` and every `/api/*` route are protected in production (public exceptions: podcast, STIX/MISP, syndication feeds, TAXII, `/health`). Admin/analyst/auditor roles are enforced. |
+| 🔐 **Dashboard Login & RBAC** | Token login issues a short-lived HMAC-signed `HttpOnly`, `SameSite=Strict` cookie. `/` and every `/api/*` route are protected in production (public exceptions: STIX/MISP, syndication feeds, TAXII, `/health`). Admin/analyst/auditor roles are enforced. |
 | 🧩 **Modular Dashboard** | Templates, auth, HTTP helpers, sessions, and six route groups were extracted. `src/web-dashboard.js` dropped from ~2,360 lines to ~416 lines. |
 | 💾 **Persistent Runtime State** | The digest buffer and Telegram `getUpdates` offset are stored in SQLite, so restarts no longer lose buffered digests or replay old commands. |
 | 🛡️ **SSRF Hardening** | RSS **and** full-text article fetches follow redirects manually and re-validate every hop. Article HTML is fetched safely and passed to `extractFromHtml()`, so the extractor performs no network I/O. |
-| 🎙️ **Pluggable TTS** | `TTS_PROVIDER=google\|openai\|elevenlabs\|none`. Audio is generated only when real speech synthesis succeeds; otherwise the podcast/voice note is explicitly text-only. |
-| 🧪 **114/114 Passing Unit Tests** | Offline-by-default test suite covering login/session, RBAC, SSRF, persistence, commands, subscriptions, SIEM/STIX, podcast handling, and dashboard routes. CI runs it before deploy. |
+| 🎙️ **Pluggable TTS** | `TTS_PROVIDER=google\|openai\|elevenlabs\|none`. Audio is generated only when real speech synthesis succeeds; otherwise the voice summary is explicitly text-only. |
+| 🧪 **109/109 Passing Unit Tests** | Offline-by-default test suite covering login/session, RBAC, SSRF, persistence, commands, subscriptions, SIEM/STIX, and dashboard routes. CI runs it before deploy. |
 
 ---
 
@@ -271,8 +271,7 @@ The Web Dashboard listens on `http://localhost:3000`:
 - `GET /metrics` — System metrics and Prometheus format (`/metrics?format=prometheus`). Requires an auditor token or session.
 - `GET /events` — Server-Sent Events (SSE) live log stream. Requires a token.
 - `POST /trigger` — Trigger a manual pipeline cycle (admin token/session; fails closed in production).
-- All other `/api/*` routes require a valid session or bearer token in production. Public exceptions: `/api/podcast/latest` and `/api/podcast/audio*`, `/api/stix/bundle`, `/api/misp/events`, plus the syndication feeds and TAXII endpoints.
-- `POST /api/podcast/generate` — generate the daily episode on demand (admin token/session). Scheduled generation runs daily at `settings.podcastHour` (default 06:00).
+- All other `/api/*` routes require a valid session or bearer token in production. Public exceptions: `/api/stix/bundle`, `/api/misp/events`, plus the syndication feeds and TAXII endpoints.
 - `GET /api/subscriptions` — List topic subscriptions (auditor token).
 - `POST /api/subscriptions` / `DELETE /api/subscriptions` — Manage per-target topic filters (admin token).
 - `GET /api/feed-health` — Real-time RSS Feed Health Index matrix.
@@ -410,8 +409,8 @@ Run the Node.js native test suite:
 npm test
 ```
 
-### Test Suite Breakdown (114/114 Passed)
-- `test/phase1-enterprise.test.js` — SIEM KQL/SPL push, STIX/TAXII 2.1 threat sharing, TTS podcast audio handling, and source reputation
+### Test Suite Breakdown (109/109 Passed)
+- `test/phase1-enterprise.test.js` — SIEM KQL/SPL push, STIX/TAXII 2.1 threat sharing, and source reputation
 - `test/enterprise-security.test.js` — RBAC token validation, sliding-window rate limiting, CEF/ECS audit logging & DB maintenance
 - `test/social-broadcast.test.js` — Mastodon/Bluesky broadcasters and public RSS/Atom/JSON feed generators
 - `test/ciso-briefing.test.js` — Executive CISO threat briefing generator (Markdown & print/PDF HTML)
@@ -459,7 +458,7 @@ npm test
 - **Persisted state**: the digest buffer and Telegram `getUpdates` offset are stored in SQLite and survive restarts. The deduplicator reloads its recent history from SQLite.
 - **Tests run offline by default** (external `fetch` is blocked; local dashboard servers still work). Set `NEWSBOT_ALLOW_EXTERNAL_TESTS=true` to hit live APIs intentionally.
 - **WhatsApp Web is unofficial**: account bans and session expiry are inherent risks of `whatsapp-web.js`.
-- **TTS** defaults to an unofficial Google endpoint; set `TTS_PROVIDER=openai` or `elevenlabs` for a supported API. When TTS is unavailable or `TTS_PROVIDER=none`, episodes and voice summaries are published text-only with no audio enclosure.
+- **TTS** defaults to an unofficial Google endpoint; set `TTS_PROVIDER=openai` or `elevenlabs` for a supported API. When TTS is unavailable or `TTS_PROVIDER=none`, voice summaries are published text-only with no audio.
 - **Prometheus scraping** of `/metrics` now needs a bearer token or session cookie.
 - **Read-only APIs are private in production**; if you want a public status page, expose only `/health` and the syndication feeds.
 

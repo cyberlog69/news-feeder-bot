@@ -3,12 +3,10 @@ require('./setup');
 // Unit tests covering Phase 1 capabilities:
 // - SIEM/SOAR Rule Push & Deployment (Sentinel KQL, Splunk, Elastic)
 // - TIP Threat Sharing (STIX 2.1 & MISP Exporter, TAXII 2.1 Server)
-// - Neural Podcast Audio Synthesis (MP3 Generation & Streaming)
 // - Granular Source Reputation & Adaptive Weighting
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
 const http = require('http');
 
 const {
@@ -29,12 +27,6 @@ const {
   getTaxiiCollections,
   getAggregatedStixBundle
 } = require('../src/tip-sync');
-
-const {
-  synthesizePodcastAudio,
-  getPodcastAudioPath,
-  createMinimalMp3Buffer
-} = require('../src/podcast-generator');
 
 const {
   scoreArticle,
@@ -210,33 +202,7 @@ test('TIP Sync - TAXII 2.1 discovery and collections metadata format correctly',
   assert.ok(collections.collections.length >= 2);
 });
 
-// ── 3. Podcast Audio Synthesis Tests ──────────────────────────────────────────
-
-test('Podcast Generator - synthesizePodcastAudio returns real audio or an explicit text-only result', async () => {
-  const buf = createMinimalMp3Buffer(1);
-  assert.ok(buf.length > 0);
-  assert.equal(buf[0], 0xFF);
-  assert.equal(buf[1], 0xFB); // MPEG-1 Layer 3 sync word
-
-  const episodeId = 'ep-test-unit-audio';
-  const script = 'Welcome to the Daily Cyber Threat Briefing. Testing audio synthesis.';
-  const result = await synthesizePodcastAudio(episodeId, script);
-
-  // TTS may be unavailable offline. In that case the generator must not
-  // fabricate a silent placeholder; it reports audioPath: null instead.
-  assert.match(result.duration, /^\d+:\d{2}$/);
-  if (result.audioPath) {
-    assert.ok(result.audioPath.endsWith('.mp3'));
-    assert.ok(result.fileSize > 0);
-    assert.ok(fs.existsSync(result.audioPath));
-    assert.equal(getPodcastAudioPath(episodeId), result.audioPath);
-  } else {
-    assert.equal(result.fileSize, 0);
-    assert.equal(getPodcastAudioPath(episodeId), null);
-  }
-});
-
-// ── 4. Granular Source Reputation & Adaptive Weighting Tests ──────────────────
+// ── 3. Granular Source Reputation & Adaptive Weighting Tests ──────────────────
 
 test('Scorer - source reputation loads defaults and updates dynamically', () => {
   const cisaRep = getSourceReputation('CISA Advisories');
@@ -276,9 +242,9 @@ test('Scorer - reputation and breaker bonus elevate article score', () => {
   assert.ok(score >= 0.70, `Expected elevated score for CISA KEV breaker, got ${score}`);
 });
 
-// ── 5. Dashboard Phase 1 Endpoints Integration Tests ──────────────────────────
+// ── 4. Dashboard Phase 1 Endpoints Integration Tests ──────────────────────────
 
-test('Phase 1 Dashboard APIs - /taxii2/, /api/stix/bundle, /api/misp/events, /api/sources/reputation, /api/podcast/audio respond correctly', async () => {
+test('Phase 1 Dashboard APIs - /taxii2/, /api/stix/bundle, /api/misp/events, /api/sources/reputation respond correctly', async () => {
   const mockPipeline = {
     getStats: () => ({ totalSent: 20 }),
     getRecentArticles: () => [
@@ -326,15 +292,7 @@ test('Phase 1 Dashboard APIs - /taxii2/, /api/stix/bundle, /api/misp/events, /ap
   assert.equal(repRes.status, 200);
   assert.ok(repRes.data.includes('cisa advisories'));
 
-  // 5. Podcast Audio Stream (MP3) — 404 is valid when TTS is unavailable
-  const audioRes = await req('/api/podcast/audio');
-  if (audioRes.status === 200) {
-    assert.equal(audioRes.headers['content-type'], 'audio/mpeg');
-  } else {
-    assert.equal(audioRes.status, 404);
-  }
-
-  // 6. SIEM Rules API
+  // 5. SIEM Rules API
   const siemRes = await req('/api/siem/rules');
   assert.equal(siemRes.status, 200);
 

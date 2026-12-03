@@ -1,6 +1,6 @@
 # Security Policy
 
-This document covers the security model, supported versions, reporting process, and deployment hardening guidance for **News Feeder Bot v3.19.0+**.
+This document covers the security model, supported versions, reporting process, and deployment hardening guidance for **News Feeder Bot v3.20.0+**.
 
 ---
 
@@ -10,8 +10,8 @@ Only the latest release line receives security fixes. Older releases are unsuppo
 
 | Version | Supported |
 |---|---|
-| `3.19.x` | :white_check_mark: |
-| `< 3.19` | :x: |
+| `3.20.x` | :white_check_mark: |
+| `< 3.20` | :x: |
 
 Runtime requirement: **Node.js >= 22.13.0** (built-in `node:sqlite` is unflagged from that version).
 
@@ -54,7 +54,7 @@ Do not access, modify, or exfiltrate data that is not yours, and do not run deni
 
 ---
 
-## Security Model (v3.19.0)
+## Security Model (v3.20.0)
 
 ### Authentication and authorization
 
@@ -65,8 +65,8 @@ Do not access, modify, or exfiltrate data that is not yours, and do not run deni
   - `admin`: full access, including `/trigger`, source management, subscriptions, DB backup, SIEM push, and threat sync.
   - `analyst`: console, read APIs, watchlist and source management.
   - `auditor`: read-only audit log, subscriptions, metrics, and console.
-- **Fail-closed behavior:** when no token is configured in production, admin routes return `401` and the dashboard redirects to a login page that explains authentication is not configured. Development without tokens stays open for local use.
-- **Protected surface:** `/` and all `/api/*` routes require a session or bearer token in production, except explicitly public endpoints: `/health`, `/api/podcast/latest`, `/api/podcast/audio*`, `/api/stix/bundle`, `/api/misp/events`, the syndication feeds, and TAXII 2.1. Podcast generation is admin-only (`POST /api/podcast/generate`) and scheduled by cron, so public requests cannot trigger TTS or paid provider calls.
+- **Fail-closed behavior:** when no users and no tokens exist in production, admin routes return `401` and the dashboard redirects to a login page that explains authentication is not configured. Development with no users and no tokens stays open for local use.
+- **Protected surface:** `/` and all `/api/*` routes require a session or bearer token in production, except explicitly public endpoints: `/health`, `/api/stix/bundle`, `/api/misp/events`, the syndication feeds, and TAXII 2.1.
 - **Rate limiting:** per-IP sliding window on all routes except `/health`, with a bounded IP map. Set `TRUST_PROXY=true` only when the bot is behind a trusted reverse proxy so `X-Forwarded-For` is honoured safely.
 - **Session key:** `SESSION_SECRET` should be a distinct random value. If unset, the admin token is used as the signing key, so rotating the token invalidates all sessions.
 - **Caching:** dashboard, login, metrics, and `/api/*` responses are sent with `Cache-Control: no-store` to avoid leaking authenticated data through shared caches.
@@ -142,7 +142,7 @@ The provided Dockerfile:
 - **Google TTS is an unofficial endpoint.** Use `TTS_PROVIDER=openai` or `elevenlabs` for a supported API, or `none` to disable audio.
 - **Exposed-IP scanning is experimental** and depends on operator-supplied seed addresses.
 - **Dashboard authentication supports local accounts**, but there is no self-service password reset or email delivery. Admins reset passwords from the Users panel or CLI. For multi-user or internet-facing deployments, place the console behind an identity-aware proxy (Google IAP, Cloudflare Access, oauth2-proxy, etc.) and consider SSO/MFA.
-- Public endpoints such as `/health`, syndication feeds, TAXII, STIX, and podcast audio are intentionally unauthenticated. Do not put sensitive data in them.
+- Public endpoints such as `/health`, syndication feeds, TAXII, and STIX are intentionally unauthenticated. Do not put sensitive data in them.
 - **Set `PUBLIC_BASE_URL`.** Without it, public feed/alert links are derived from the request `Host` header. The value is validated but can still be spoofed by a direct client; a fixed public URL avoids host-header poisoning.
 - **DNS-rebinding window:** feed URLs are validated by resolving DNS before fetch, but Node's fetch resolves the hostname again when connecting. A hostile DNS server could theoretically change the answer between checks. Egress filtering is the mitigation.
 

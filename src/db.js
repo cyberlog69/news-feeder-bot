@@ -145,15 +145,6 @@ function initDb() {
         last_login_at TEXT
       );
 
-      CREATE TABLE IF NOT EXISTS podcast_episodes (
-        episode_id TEXT PRIMARY KEY,
-        title TEXT,
-        audio_url TEXT,
-        script TEXT,
-        duration TEXT,
-        created_at TEXT
-      );
-
       CREATE TABLE IF NOT EXISTS exposed_ips (
         ip TEXT PRIMARY KEY,
         source TEXT,
@@ -843,40 +834,6 @@ function deleteRuntimeState(key) {
   database.prepare('DELETE FROM runtime_state WHERE key = ?').run(String(key));
 }
 
-// ── Podcast Episodes Storage API ──────────────────────────────────────────────
-
-function savePodcastEpisode(episodeId, title, audioUrl, script, duration = '2m') {
-  if (!episodeId || !title) return;
-  const database = initDb();
-  const stmt = database.prepare(`
-    INSERT OR REPLACE INTO podcast_episodes (episode_id, title, audio_url, script, duration, created_at)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `);
-  stmt.run(String(episodeId).trim(), String(title).trim(), audioUrl || '', script || '', duration || '2m', new Date().toISOString());
-}
-
-function getLatestPodcastEpisode() {
-  const database = initDb();
-  const stmt = database.prepare(`
-    SELECT episode_id as episodeId, title, audio_url as audioUrl, script, duration, created_at as createdAt
-    FROM podcast_episodes
-    ORDER BY created_at DESC
-    LIMIT 1
-  `);
-  return stmt.get() || null;
-}
-
-function getAllPodcastEpisodes(limit = 20) {
-  const database = initDb();
-  const stmt = database.prepare(`
-    SELECT episode_id as episodeId, title, audio_url as audioUrl, script, duration, created_at as createdAt
-    FROM podcast_episodes
-    ORDER BY created_at DESC
-    LIMIT ?
-  `);
-  return stmt.all(limit);
-}
-
 // ── Exposed IPs Storage API ───────────────────────────────────────────────────
 
 /**
@@ -1141,9 +1098,6 @@ module.exports = {
   getWatchlist,
   addWatchlistKeyword,
   removeWatchlistKeyword,
-  savePodcastEpisode,
-  getLatestPodcastEpisode,
-  getAllPodcastEpisodes,
   getExposedIps,
   getExposedIpStats,
   seedSampleExposedIps,

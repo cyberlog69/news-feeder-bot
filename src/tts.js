@@ -5,7 +5,7 @@
 //   google      — unofficial Google Translate TTS endpoint (no key, default)
 //   openai      — OpenAI Audio Speech API (OPENAI_API_KEY)
 //   elevenlabs  — ElevenLabs TTS (ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID)
-//   none        — disable audio synthesis (text-only podcast/voice summaries)
+//   none        — disable audio synthesis (text-only voice summaries)
 
 const logger = require('./logger');
 

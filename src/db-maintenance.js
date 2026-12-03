@@ -135,7 +135,7 @@ function cleanupGeneratedMedia(days = 30) {
   const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
   let removed = 0;
 
-  for (const dir of ['audio', 'cards', 'podcasts']) {
+  for (const dir of ['audio', 'cards']) {
     const full = path.join(DATA_DIR, dir);
     try {
       if (!fs.existsSync(full)) continue;

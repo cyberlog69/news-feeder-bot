@@ -7,7 +7,7 @@
 //   GET  /health    — Public JSON health check (Railway/Render/Fly.io/Docker)
 //   GET  /metrics   — JSON/Prometheus metrics (auditor token)
 //   POST /trigger   — Manually trigger a pipeline run (admin token)
-//   /api/*          — Protected (except public podcast/STIX/MISP endpoints)
+//   /api/*          — Protected (except public STIX/MISP endpoints)
 //
 // Listens on:
 //   process.env.PORT (set by cloud platforms) || config.settings.dashboardPort || 3000
@@ -86,7 +86,7 @@ function startDashboard(pipeline, port = 3000, startTime = Date.now(), onTrigger
 
     // ── Security headers helper ──────────────────────────────────────────
     function secureHeaders(extra = {}) {
-      const noStore = (url.startsWith('/api/') && !url.startsWith('/api/podcast/audio'))
+      const noStore = url.startsWith('/api/')
         || url === '/' || url === '/dashboard' || url === '/login' || url === '/metrics';
       return {
         'X-Content-Type-Options': 'nosniff',
@@ -233,10 +233,8 @@ function startDashboard(pipeline, port = 3000, startTime = Date.now(), onTrigger
 
     // ── Authenticate all non-public API routes ───────────────────────────
     // Public by design: health, metrics (protected below), public syndication
-    // feeds, TAXII/STIX sharing, and the podcast.
+    // feeds, and TAXII/STIX sharing.
     const isPublicApi =
-      url === '/api/podcast/latest' ||
-      url.startsWith('/api/podcast/audio') ||
       url === '/api/stix/bundle' ||
       url === '/api/misp/events';
 
