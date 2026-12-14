@@ -1,6 +1,6 @@
 {
   "name": "news-feeder-bot",
-  "version": "3.20.0",
+  "version": "3.20.1",
   "description": "Automated cybersecurity & tech news delivery to WhatsApp, Telegram, and Discord",
   "main": "index.js",
   "license": "MIT",
@@ -59,6 +59,8 @@
     "node": ">=22.13.0"
   },
   "overrides": {
+    "unzipper": "0.12.5",
+    "css-what": "^8.1.0",
     "glob": "^14.0.7",
     "minimatch": "^11.0.10",
     "fluent-ffmpeg": "npm:@gumlet/fluent-ffmpeg@^1.0.4",

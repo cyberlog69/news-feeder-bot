@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────
-#  Dockerfile — News Feeder Bot v3.20.0
+#  Dockerfile — News Feeder Bot v3.20.1
 #
 #  Multi-stage build:
 #    Stage 1 (deps)  — install production npm deps without heavy chrome binaries

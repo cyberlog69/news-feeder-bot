@@ -1,6 +1,6 @@
 # Security Policy
 
-This document covers the security model, supported versions, reporting process, and deployment hardening guidance for **News Feeder Bot v3.20.0+**.
+This document covers the security model, supported versions, reporting process, and deployment hardening guidance for **News Feeder Bot v3.20.1+**.
 
 ---
 
@@ -54,7 +54,7 @@ Do not access, modify, or exfiltrate data that is not yours, and do not run deni
 
 ---
 
-## Security Model (v3.20.0)
+## Security Model (v3.20.1)
 
 ### Authentication and authorization
 

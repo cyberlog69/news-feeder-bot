@@ -1,6 +1,6 @@
 <div align="center">
 
-# 📰 News Feeder Bot v3.20.0
+# 📰 News Feeder Bot v3.20.1
 
 ### Autonomous Cybersecurity & Tech Intelligence Platform — Delivered Across 9 Platforms
 #### Threat Intel (CVE/EPSS/IOC/MITRE) · Sigma/YARA & Sentinel KQL · STIX/TAXII 2.1 · 3D Threat Globe · 0 Audit Vulnerabilities
@@ -17,7 +17,7 @@
 
 ## 📌 Table of Contents
 
-- [What's New in v3.20.0](#-whats-new-in-v3200)
+- [What's New in v3.20.1](#-whats-new-in-v3201)
 - [Features](#-features)
 - [Supported Delivery Channels](#-supported-delivery-channels)
 - [Quick Start](#-quick-start)
@@ -38,10 +38,11 @@
 
 ---
 
-## 🆕 What's New in v3.20.0
+## 🆕 What's New in v3.20.1
 
 | Module | Details |
 |---|---|
+| 🛡️ **Dependency Security Fix** | Overrode `unzipper` to `0.12.5` (Zip Slip arbitrary file write) and `css-what` to `8.1.0` (parser DoS/injection). `npm audit` reports 0 vulnerabilities. |
 | 🧹 **Podcast Removed** | The daily podcast briefing is gone: generator, RSS/XSL feed, audio streaming routes, scheduled generation, and dashboard player were removed. TTS voice summaries for Telegram remain available. |
 | 👥 **User Accounts & Roles** | Replace long-token human login with username/email + password accounts. Passwords use scrypt, five failures lock an account for 15 minutes, roles are re-checked per request, and the last admin is protected. Includes a CLI (`npm run users`) and an admin-only Users panel/API. |
 | 🔐 **Dashboard Login & RBAC** | Token login issues a short-lived HMAC-signed `HttpOnly`, `SameSite=Strict` cookie. `/` and every `/api/*` route are protected in production (public exceptions: STIX/MISP, syndication feeds, TAXII, `/health`). Admin/analyst/auditor roles are enforced. |
