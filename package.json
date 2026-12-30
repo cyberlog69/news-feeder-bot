@@ -49,7 +49,7 @@
     "@extractus/article-extractor": "^9.0.1",
     "@google/generative-ai": "^0.24.1",
     "dotenv": "^18.0.10",
-    "node-cron": "^4.6.0",
+    "node-cron": "^4.6.1",
     "nodemailer": "^10.2.1",
     "qrcode-terminal": "^0.12.0",
     "rss-parser": "^3.13.0",
