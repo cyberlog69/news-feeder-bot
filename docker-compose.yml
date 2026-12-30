@@ -1,4 +1,4 @@
-# docker-compose.yml — News Feeder Bot v3.20.1
+# docker-compose.yml — News Feeder Bot v3.20.2
 #
 # Usage (Docker):
 #   docker compose up -d          # start in background
